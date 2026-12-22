@@ -58,7 +58,10 @@ select{height:40px;background:var(--bg);color:var(--ink);border:1px solid #2A456
 .scale div{height:8px;border-radius:2px}
 .scale.lab{font-size:11px;color:var(--mute);text-align:center}
 .scale.lab span.on{color:var(--ink);font-weight:700}
-.hdr-r{display:flex;align-items:center;gap:16px}
+.hdr-r{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.navbtn{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:#13283A;color:var(--ink);font-size:16px;font-weight:700;text-decoration:none;white-space:nowrap}
+.navbtn:hover{background:#17324A}
+.navbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .gear{width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:#13283A;color:var(--ink);display:grid;place-items:center;cursor:pointer;flex:none}
 .gear:hover{background:#17324A}
 .gear:focus-visible,.btn:focus-visible,.set input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -76,7 +79,7 @@ select{height:40px;background:var(--bg);color:var(--ink);border:1px solid #2A456
 .btn.pri{background:var(--accent);border-color:var(--accent);color:#0B1420}
 .btn.ghost{border-color:transparent;color:var(--mute);font-weight:500}
 .dlist{display:flex;flex-direction:column;gap:8px}
-.drow{display:grid;grid-template-columns:auto 72px minmax(0,1.5fr) minmax(0,1fr);align-items:center;gap:12px;background:var(--bg);border:1px solid transparent;border-radius:10px;padding:8px 12px}
+.drow{display:grid;grid-template-columns:auto 36px 72px minmax(0,1.5fr) minmax(0,1fr);align-items:center;gap:12px;background:var(--bg);border:1px solid transparent;border-radius:10px;padding:8px 12px}
 .vals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .vals .vl{display:none;font:12px 'Noto Sans TC',sans-serif;color:var(--dim)}
 .drow.on{border-color:var(--accent);background:#17324A}
@@ -85,9 +88,17 @@ select{height:40px;background:var(--bg);color:var(--ink);border:1px solid #2A456
 .drow .pv i{width:8px;height:8px;border-radius:50%;flex:none}
 .drow .vals.stale .pv{color:var(--dim)}
 .drow input[type=radio]{width:22px;height:22px;accent-color:#7FD8E6;margin:0}
-.dhead{display:grid;grid-template-columns:auto 72px minmax(0,1.5fr) minmax(0,1fr);gap:12px;padding:0 12px;font-size:12px;color:var(--dim)}
+.drow .sn{font:13px var(--mono);color:var(--dim);text-align:right}
+.dhead{display:grid;grid-template-columns:auto 36px 72px minmax(0,1.5fr) minmax(0,1fr);gap:12px;padding:0 12px;font-size:12px;color:var(--dim);align-items:end}
 .dhead .vals{gap:8px}
-.dhead span:first-child{width:22px}
+.dhead .rbsp{width:22px}
+.dhead button{background:none;border:0;padding:6px 0;min-height:32px;color:var(--dim);font:12px 'Noto Sans TC',sans-serif;text-align:left;cursor:pointer;display:flex;align-items:flex-end;gap:4px;border-radius:4px}
+.dhead button.sn-h{justify-content:flex-end}
+.dhead button:hover{color:var(--ink)}
+.dhead button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dhead button.on{color:var(--accent);font-weight:700}
+.dhead button .ar{font-size:10px;opacity:.5}
+.dhead button.on .ar{opacity:1}
 .set-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
 .dev{min-height:44px;border:1px solid transparent;border-radius:8px;padding:6px 8px;background:var(--bg);color:var(--ink);font:13px var(--mono);display:flex;flex-direction:column;align-items:flex-start;gap:2px;cursor:pointer;text-align:left}
 .dev .n{color:var(--mute);display:flex;align-items:center;gap:6px}
@@ -98,7 +109,7 @@ select{height:40px;background:var(--bg);color:var(--ink);border:1px solid #2A456
 .warn{display:none;font-size:13px;font-weight:700;color:#F2C94C;background:#3A3010;border-radius:999px;padding:3px 10px}
 .warn.show{display:inline-block}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;font-size:13px;color:var(--dim);border-top:1px solid var(--line);padding-top:14px}
-@media(max-width:600px){.wrap{padding:16px 14px}.clock{text-align:left}.drow{grid-template-columns:auto minmax(0,1fr);row-gap:10px}.drow .vals,.drow input[type=text]{grid-column:1/-1}.drow .vals{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:8px}.vals .vl{display:block}.drow .cell{display:flex;flex-direction:column;gap:2px}.dhead{display:none}.lvl{font-size:24px}}
+@media(max-width:600px){.wrap{padding:16px 14px}.clock{text-align:left}.drow{grid-template-columns:auto minmax(0,1fr);row-gap:10px}.drow .vals,.drow input[type=text]{grid-column:1/-1}.drow .vals{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:8px}.vals .vl{display:block}.drow .cell{display:flex;flex-direction:column;gap:2px}.dhead{display:flex;flex-wrap:wrap;gap:6px;padding:0}.dhead .rbsp{display:none}.dhead .vals{display:contents}.dhead button{border:1px solid #2A4560;border-radius:999px;padding:4px 10px;min-height:36px;align-items:center}.dhead button.sn-h{justify-content:center}.lvl{font-size:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -113,6 +124,9 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;fo
       </div>
     </div>
     <div class="hdr-r">
+      <a class="navbtn" href="points.html">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7FD8E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>點位
+      </a>
       <div class="clock" aria-live="off"><b id="clkT">--:--:--</b><span id="clkD"></span></div>
       <button class="gear" id="gearBtn" type="button" aria-label="設定" aria-haspopup="dialog" aria-controls="settings">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -205,7 +219,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;fo
     <section class="card" style="display:flex;flex-direction:column;gap:12px;padding:20px">
       <h3>周邊感測桿</h3>
       <span class="hint">選擇主頁要顯示的感測桿，並可設定每支桿的顯示名稱（留空則只顯示編號）。</span>
-      <div class="dhead" aria-hidden="true"><span></span><span>編號</span><span class="vals"><span>PM2.5 μg/m³</span><span>噪音 dB</span><span>溫度 °C</span><span>濕度 %</span></span><span>顯示名稱</span></div>
+      <div class="dhead" id="dhead" role="group" aria-label="點擊欄位名稱排序"><span class="rbsp"></span><button type="button" class="sn-h" data-k="sn">序號<span class="ar">▲</span></button><button type="button" data-k="id">編號<span class="ar">▲</span></button><span class="vals"><button type="button" data-k="pm25">PM2.5 μg/m³<span class="ar">▲</span></button><button type="button" data-k="sound_avg">噪音 dB<span class="ar">▲</span></button><button type="button" data-k="溫度">溫度 °C<span class="ar">▲</span></button><button type="button" data-k="濕度">濕度 %<span class="ar">▲</span></button></span><button type="button" data-k="name">顯示名稱<span class="ar">▲</span></button></div>
       <div class="dlist" id="dlist" role="radiogroup" aria-label="主頁顯示的感測桿"></div>
     </section>
 
@@ -318,8 +332,9 @@ let pick = current;
 function buildDevList(){
   const ids = rows.length ? rows.map(r => r.Device) : Object.keys(S.names);
   if (!ids.length) { const p=document.createElement('span'); p.className='hint'; p.textContent='尚未取得感測桿資料，請稍後再開啟設定。'; $('dlist').replaceChildren(p); return; }
-  $('dlist').replaceChildren(...ids.map(id => {
-    const row = document.createElement('div'); row.className = 'drow'; row.dataset.id = id;
+  $('dlist').replaceChildren(...ids.map((id, i) => {
+    const row = document.createElement('div'); row.className = 'drow'; row.dataset.id = id; row.dataset.sn = i + 1;
+    const sn = document.createElement('span'); sn.className = 'sn'; sn.textContent = i + 1; sn.setAttribute('aria-label', '序號 ' + (i + 1));
     const rb = document.createElement('input'); rb.type='radio'; rb.name='mainDev'; rb.value=id; rb.id='rb-'+id; rb.checked = id===pick;
     rb.setAttribute('aria-label', '主頁顯示 ' + id);
     rb.addEventListener('change', () => { pick = id; markPick(); });
@@ -327,11 +342,44 @@ function buildDevList(){
     const pv = document.createElement('div'); pv.className='vals';
     const inp = document.createElement('input'); inp.type='text'; inp.maxLength=40; inp.value = S.names[id] || '';
     inp.placeholder='例如：東門城'; inp.setAttribute('aria-label', id + ' 的顯示名稱'); inp.dataset.id = id;
-    row.append(rb, lab, pv, inp);
+    row.append(rb, sn, lab, pv, inp);
     return row;
   }));
-  updateDevVals(); markPick();
+  updateDevVals(); markPick(); applySort();
 }
+
+/* 表頭點擊排序：同一欄再點一次切換遞增／遞減；序號是固定編號，點它可回到原本順序 */
+let sortK = 'sn', sortDir = 1;
+function sortVal(row, k){
+  if (k === 'sn') return Number(row.dataset.sn);
+  if (k === 'id') return row.dataset.id;
+  if (k === 'name') return row.querySelector('input[type=text]').value.trim();
+  const r = rows.find(x => x.Device === row.dataset.id), v = r ? Number(r[k]) : NaN;
+  return isFinite(v) ? v : null;
+}
+function applySort(){
+  const list = $('dlist'), rs = [...list.querySelectorAll('.drow')];
+  rs.sort((a, b) => {
+    const x = sortVal(a, sortK), y = sortVal(b, sortK);
+    const ex = x === null || x === '', ey = y === null || y === '';
+    if (ex || ey) return ex === ey ? Number(a.dataset.sn) - Number(b.dataset.sn) : (ex ? 1 : -1);   // 沒資料的排最後
+    const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'zh-Hant-TW', {numeric: true});
+    return (c || Number(a.dataset.sn) - Number(b.dataset.sn)) * (c ? sortDir : 1);
+  });
+  list.append(...rs);
+  for (const b of $('dhead').querySelectorAll('button')) {
+    const on = b.dataset.k === sortK;
+    b.classList.toggle('on', on);
+    b.querySelector('.ar').textContent = on && sortDir < 0 ? '▼' : '▲';
+    b.setAttribute('aria-pressed', on);
+    b.setAttribute('aria-label', b.firstChild.textContent + (on ? (sortDir > 0 ? '，目前遞增排序' : '，目前遞減排序') : '，點擊排序'));
+  }
+}
+$('dhead').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (sortK === b.dataset.k) sortDir = -sortDir; else { sortK = b.dataset.k; sortDir = 1; }
+  applySort();
+});
 const COLS = [
   {k:'pm25', l:'PM2.5 μg/m³', lv:PM},
   {k:'sound_avg', l:'噪音 dB', lv:DB},

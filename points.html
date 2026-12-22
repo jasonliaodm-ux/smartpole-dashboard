@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智慧桿點位地圖</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* 點位地圖：沿用首頁深色看板風格；上方工具列匯入，左側點位清單，右側地圖 */
+:root{--bg:#0B1420;--card:#111D2B;--line:#1E3247;--ink:#E8EEF4;--mute:#9FB0C0;--dim:#7F93A6;--accent:#7FD8E6;--warn:#F2C94C;--mono:'JetBrains Mono',ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Noto Sans TC',system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;padding:18px 24px 12px}
+.brand{display:flex;align-items:center;gap:14px}
+.logo{width:44px;height:44px;border-radius:12px;background:#13283A;display:grid;place-items:center;flex:none}
+h1{margin:0;font-size:clamp(20px,2.2vw,26px);font-weight:900}
+.sub{font-size:14px;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #2A4560;background:transparent;color:var(--ink);font:700 15px 'Noto Sans TC',sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#13283A}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#0B1420}
+.btn.pri:hover{background:#A6E6F0}
+.btn.danger{border-color:#5A2A2E;color:#F59090}
+.btn.sm{min-height:36px;padding:0 12px;font-size:13px}
+.btn:focus-visible,select:focus-visible,input:focus-visible,.prow button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:0 24px 14px}
+.tools .sp{flex:1}
+select,.inp{height:44px;background:var(--bg);color:var(--ink);border:1px solid #2A4560;border-radius:8px;padding:0 10px;font:15px 'Noto Sans TC',sans-serif}
+.hint{font-size:13px;color:var(--dim)}
+.banner{margin:0 24px 12px;padding:10px 14px;border-radius:10px;background:#2E2810;color:#F7DA7A;font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.banner[hidden]{display:none}
+.banner .inp{height:36px;width:min(360px,100%);font:13px var(--mono)}
+main{flex:1;display:flex;gap:16px;padding:0 24px 20px;min-height:0}
+aside{width:340px;flex:none;display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;min-height:0}
+.sum{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.sum b{color:var(--ink);font-family:var(--mono)}
+.allbtns{display:flex;gap:8px}
+.list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin:0 -4px;padding:0 4px}
+.grp{display:flex;align-items:center;gap:10px;padding:10px 6px 4px;font-size:13px;color:var(--mute);font-weight:700}
+.grp label{display:flex;align-items:center;gap:10px;cursor:pointer;flex:1}
+.prow{border-radius:10px;border:1px solid transparent}
+.prow.open{border-color:#2A4560;background:#0F1A27}
+.prow.off .pname{color:var(--dim)}
+.phead{display:flex;align-items:center;gap:10px;padding:6px}
+input[type=checkbox]{width:20px;height:20px;accent-color:#7FD8E6;margin:0;flex:none;cursor:pointer}
+.phead button{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;background:none;border:0;color:var(--ink);font:15px 'Noto Sans TC',sans-serif;text-align:left;cursor:pointer;padding:0 4px;border-radius:6px}
+.pname{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmeta{font-size:12px;color:var(--dim);font-weight:400}
+.chip{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--accent);background:#13283A;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.chip.none{color:var(--dim)}
+.eq{padding:0 12px 10px 42px;display:flex;flex-wrap:wrap;gap:6px}
+.eq span{font-size:13px;background:#17324A;border-radius:6px;padding:3px 8px}
+.eq .none{background:none;color:var(--dim);padding:0}
+.empty{padding:24px 8px;text-align:center;color:var(--mute);font-size:14px;line-height:1.8}
+.mapwrap{flex:1;position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0E1824;min-height:360px}
+#map{position:absolute;inset:0}
+.engine{position:absolute;left:12px;bottom:12px;z-index:500;font-size:12px;background:rgba(11,20,32,.85);color:var(--mute);padding:4px 10px;border-radius:999px;pointer-events:none}
+/* 掛載設備彈出視窗（Google InfoWindow 與 Leaflet popup 共用內容） */
+.pop{font:14px/1.5 'Noto Sans TC',sans-serif;color:#13202E;min-width:200px;max-width:280px}
+.pop h3{margin:0 0 4px;font-size:16px}
+.pop .m{font-size:12px;color:#55687A;margin-bottom:8px}
+.pop .t{font-size:12px;font-weight:700;color:#55687A;margin:8px 0 4px}
+.pop ul{margin:0;padding-left:18px}
+.pop dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px}
+.pop dt{color:#55687A}.pop dd{margin:0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:1000;background:#13283A;color:var(--ink);border:1px solid #2A4560;border-radius:12px;padding:12px 18px;font-size:14px;max-width:min(560px,90vw);box-shadow:0 8px 24px rgba(0,0,0,.4);transition:opacity .3s}
+.toast[hidden]{display:none}
+.toast.err{border-color:#5A2A2E;color:#F59090}
+.drop{position:fixed;inset:0;z-index:900;background:rgba(11,20,32,.85);border:3px dashed var(--accent);display:none;place-items:center;font-size:22px;font-weight:700;color:var(--accent)}
+.drop.show{display:grid}
+@media(max-width:860px){
+  main{flex-direction:column}
+  aside{width:auto;max-height:none;order:2}
+  .list{max-height:50vh}
+  .mapwrap{min-height:55vh;flex:none;order:1}
+}
+@media(max-width:600px){header,.tools{padding-left:14px;padding-right:14px}main{padding:0 14px 14px}.banner{margin:0 14px 12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7FD8E6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></div>
+    <div>
+      <h1>智慧桿點位地圖</h1>
+      <div class="sub">點位分布與掛載設備</div>
+    </div>
+  </div>
+  <a class="btn" href="./">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>回即時資訊
+  </a>
+</header>
+
+<div class="tools">
+  <input type="file" id="file" accept=".xlsx,.xls,.csv,.kml,.kmz" hidden>
+  <button class="btn pri" type="button" id="importBtn">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>匯入點位
+  </button>
+  <label for="mode" class="hint">匯入方式</label>
+  <select id="mode">
+    <option value="replace">取代現有點位</option>
+    <option value="append">加入現有點位</option>
+  </select>
+  <span class="hint">支援 xlsx、CSV、Google 我的地圖匯出的 KML / KMZ，也可直接把檔案拖進畫面</span>
+  <span class="sp"></span>
+  <button class="btn sm" type="button" id="tplBtn">下載 CSV 範本</button>
+  <button class="btn sm danger" type="button" id="clearBtn">清除全部點位</button>
+</div>
+
+<div class="banner" id="keyBanner" hidden>
+  <span id="keyMsg">尚未設定 Google 地圖金鑰，目前以 OpenStreetMap 顯示。</span>
+  <label for="keyInp" class="hint" style="color:inherit">Google Maps API 金鑰</label>
+  <input class="inp" id="keyInp" type="text" autocomplete="off" spellcheck="false" placeholder="AIza…">
+  <button class="btn sm" type="button" id="keyBtn">套用</button>
+</div>
+
+<main>
+  <aside aria-label="點位清單">
+    <div class="sum"><span>共 <b id="nAll">0</b> 個點位，顯示 <b id="nOn">0</b></span>
+      <span class="allbtns"><button class="btn sm" type="button" id="allOn">全部開啟</button><button class="btn sm" type="button" id="allOff">全部關閉</button></span>
+    </div>
+    <input class="inp" id="q" type="search" placeholder="搜尋點位名稱、地址或設備" aria-label="搜尋點位">
+    <div class="list" id="list"></div>
+  </aside>
+  <div class="mapwrap">
+    <div id="map" role="region" aria-label="智慧桿點位地圖"></div>
+    <div class="engine" id="engine">地圖載入中…</div>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="drop" id="drop">放開以匯入點位檔案</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+/* ===== 設定 ===== */
+const CONFIG = {
+  GOOGLE_MAPS_KEY: '',                 // 填入 Google Maps JavaScript API 金鑰後，所有人都看到 Google 地圖
+  DEFAULT_POINTS_URL: 'points.json',   // 若 repo 內有此檔，未匯入過的瀏覽器會預設載入
+  CENTER: { lat: 24.8039, lng: 120.9647 }, // 新竹市
+  ZOOM: 13
+};
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+
+/* ===== 訊息 ===== */
+let toastT;
+function toast(msg, err) {
+  const t = $('toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, err ? 8000 : 5000);
+}
+
+/* ===== 欄位辨識 ===== */
+const norm = s => String(s ?? '').trim();
+const keyN = s => norm(s).toLowerCase().replace(/[\s_\-（）()【】\[\]：:]/g, '');
+const RX = {
+  lat: /^(緯度|lat|latitude|y|y座標|ycoord|北緯|twd97y|tm2y)$/,
+  lng: /^(經度|lng|lon|long|longitude|x|x座標|xcoord|東經|twd97x|tm2x)$/,
+  coord: /^(座標|坐標|經緯度|coordinates?|位置座標|latlng|latlon)$/,
+  name: /^(點位名稱|點位|名稱|杆名|桿名|站名|name|title|名字|地點)$|名稱$/,
+  code: /^(杆號|桿號|杆位|桿位|編號|點位編號|序號|id|no)$/,
+  equip: /掛載|設備|equipment|device/,
+  group: /^(類別|分類|圖層|類型|群組|區域|行政區|category|layer|type|group|folder)$/,
+  addr: /地址|address|路段|路名/,
+  note: /^(備註|說明|描述|description|note|notes|remark)$/
+};
+const YES = /^(v|✓|✔|o|是|有|y|yes|1|true|●|◎|○|√)$/i;
+const NO = /^(x|✗|✘|否|無|n|no|0|false|-|－)$/i;
+const splitEq = s => norm(s).split(/[、,，;；\/／|｜\n]+/).map(x => x.trim()).filter(Boolean);
+const num = v => { const n = parseFloat(String(v).replace(/[^\d.\-eE]/g, '')); return isFinite(n) ? n : NaN; };
+
+/* TWD97 TM2（中央經線 121°）轉 WGS84 */
+function twd97(x, y) {
+  const a = 6378137, b = 6356752.314245, lon0 = 121 * Math.PI / 180, k0 = 0.9999;
+  const e = Math.sqrt(1 - b * b / (a * a)); x -= 250000;
+  const M = y / k0, mu = M / (a * (1 - e ** 2 / 4 - 3 * e ** 4 / 64 - 5 * e ** 6 / 256));
+  const e1 = (1 - Math.sqrt(1 - e * e)) / (1 + Math.sqrt(1 - e * e));
+  const fp = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu)
+    + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+  const e2 = (e * a / b) ** 2, C1 = e2 * Math.cos(fp) ** 2, T1 = Math.tan(fp) ** 2;
+  const R1 = a * (1 - e * e) / Math.pow(1 - e * e * Math.sin(fp) ** 2, 1.5), N1 = a / Math.sqrt(1 - e * e * Math.sin(fp) ** 2);
+  const D = x / (N1 * k0);
+  const lat = fp - (N1 * Math.tan(fp) / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * e2) * D ** 4 / 24
+    + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 3 * C1 * C1 - 252 * e2) * D ** 6 / 720);
+  const lon = lon0 + (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * e2 + 24 * T1 * T1) * D ** 5 / 120) / Math.cos(fp);
+  return { lat: lat * 180 / Math.PI, lng: lon * 180 / Math.PI };
+}
+function fixCoord(lat, lng) {
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  if (Math.abs(lat) > 1000 && Math.abs(lng) > 1000) {           // TWD97：x 約 15~35 萬、y 約 240~290 萬
+    const x = Math.min(lat, lng), y = Math.max(lat, lng); return twd97(x, y);
+  }
+  if (Math.abs(lat) > 90 && Math.abs(lng) <= 90) [lat, lng] = [lng, lat]; // 經緯度填反
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
+  return { lat, lng };
+}
+
+/* 一筆資料（欄位名稱 → 值）轉成點位 */
+function toPoint(pairs, geo, fallbackGroup) {
+  const p = { name: '', group: fallbackGroup || '', address: '', note: '', equip: [], extra: [] };
+  let lat = geo ? geo.lat : NaN, lng = geo ? geo.lng : NaN;
+  for (const [k0, v0] of pairs) {
+    const k = keyN(k0), v = norm(v0);
+    if (!k || !v) continue;
+    if (RX.lat.test(k)) { if (!geo) lat = num(v); continue; }
+    if (RX.lng.test(k)) { if (!geo) lng = num(v); continue; }
+    if (RX.coord.test(k)) { if (!geo) { const m = v.match(/-?\d+(\.\d+)?/g); if (m && m.length >= 2) { lat = +m[0]; lng = +m[1]; } } continue; }
+    if (!p.name && RX.name.test(k)) { p.name = v; continue; }
+    if (!p.code && RX.code.test(k)) { p.code = v; continue; }
+    if (RX.equip.test(k) && !/數量|數$|狀態/.test(k)) {
+      if (YES.test(v)) p.equip.push(norm(k0).replace(/^(掛載)?設備[:：]?/, '') || norm(k0));
+      else if (!NO.test(v)) p.equip.push(...splitEq(v));
+      continue;
+    }
+    if (!p.group && RX.group.test(k)) { p.group = v; continue; }
+    if (!p.address && RX.addr.test(k)) { p.address = v; continue; }
+    if (!p.note && RX.note.test(k)) { p.note = v; continue; }
+    if (!/是否|狀態|status/.test(k) && YES.test(v)) { p.equip.push(norm(k0)); continue; } // 打勾式設備欄
+    if (NO.test(v)) continue;
+    p.extra.push([norm(k0), v]);
+  }
+  if (lat > 90 || lng > 180 || isNaN(lat) || isNaN(lng)) { /* 交給 fixCoord 判斷 TWD97 或填反 */ }
+  const c = fixCoord(lat, lng);
+  if (!c) return null;
+  p.lat = +c.lat.toFixed(7); p.lng = +c.lng.toFixed(7);
+  if (p.code) { if (p.name) p.extra.unshift([codeKey(pairs), p.code]); else p.name = p.code; }
+  delete p.code;
+  if (!p.name) p.name = p.address || `未命名點位（${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}）`;
+  p.equip = [...new Set(p.equip)];
+  return p;
+}
+
+const codeKey = pairs => norm((pairs.find(([k]) => RX.code.test(keyN(k))) || ['編號'])[0]);
+
+/* 同名且同座標的多列（一列一個設備）合併成一個點位 */
+function mergeSame(points) {
+  const map = new Map(), out = [];
+  for (const p of points) {
+    const k = p.name + '|' + p.lat.toFixed(6) + '|' + p.lng.toFixed(6);
+    const hit = map.get(k);
+    if (hit) { hit.equip = [...new Set([...hit.equip, ...p.equip])]; for (const e of p.extra) if (!hit.extra.some(x => x[0] === e[0])) hit.extra.push(e); }
+    else { map.set(k, p); out.push(p); }
+  }
+  return out;
+}
+
+/* ===== 檔案解析 ===== */
+function decodeText(buf) {
+  const u8 = new Uint8Array(buf);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(u8).replace(/^\uFEFF/, ''); }
+  catch (e) { return new TextDecoder('big5').decode(u8); }   // Excel 在繁中 Windows 存的 CSV 多為 Big5
+}
+
+function parseTable(wb) {
+  const pts = []; let skipped = 0;
+  const multi = wb.SheetNames.length > 1;
+  for (const sn of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false, blankrows: false });
+    if (!rows.length) continue;
+    // 找標題列：前 10 列中，第一列同時有緯度與經度類欄位（或座標欄）者
+    let hi = rows.findIndex((r, i) => i < 10 && r.some(c => RX.lat.test(keyN(c)) || RX.coord.test(keyN(c))) && (r.some(c => RX.lng.test(keyN(c))) || r.some(c => RX.coord.test(keyN(c)))));
+    if (hi < 0) hi = 0;
+    const head = rows[hi].map(norm);
+    for (const r of rows.slice(hi + 1)) {
+      if (!r.some(c => norm(c))) continue;
+      const p = toPoint(head.map((h, i) => [h, r[i]]), null, multi ? sn : '');
+      if (p) pts.push(p); else skipped++;
+    }
+  }
+  return { pts: mergeSame(pts), skipped };
+}
+
+function htmlToText(h) {
+  const d = new DOMParser().parseFromString('<div>' + String(h).replace(/<br\s*\/?>/gi, '\n') + '</div>', 'text/html');
+  return d.body.textContent || '';
+}
+const kids = (el, tag) => [...el.children].filter(c => c.localName === tag);
+const kid = (el, tag) => kids(el, tag)[0];
+
+function parseKML(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('KML 格式錯誤，無法讀取');
+  const pts = []; let skipped = 0;
+  for (const pm of doc.getElementsByTagNameNS('*', 'Placemark')) {
+    const pt = pm.getElementsByTagNameNS('*', 'Point')[0];
+    const co = pt && pt.getElementsByTagNameNS('*', 'coordinates')[0];
+    const nums = co ? co.textContent.trim().split(/[\s,]+/).map(Number) : [];
+    if (nums.length < 2 || !isFinite(nums[0]) || !isFinite(nums[1])) { skipped++; continue; }
+    const pairs = [];
+    const nm = kid(pm, 'name'); if (nm) pairs.push(['名稱', nm.textContent]);
+    const ed = kid(pm, 'ExtendedData');
+    if (ed) {
+      for (const d of ed.getElementsByTagNameNS('*', 'Data')) { const v = kid(d, 'value'); pairs.push([d.getAttribute('name'), v ? v.textContent : '']); }
+      for (const d of ed.getElementsByTagNameNS('*', 'SimpleData')) pairs.push([d.getAttribute('name'), d.textContent]);
+    }
+    const ds = kid(pm, 'description');
+    if (ds) {
+      // Google 我的地圖會把欄位寫成「欄位: 值」的多行說明
+      const free = [];
+      for (const line of htmlToText(ds.textContent).split('\n').map(norm).filter(Boolean)) {
+        const m = line.match(/^([^:：]{1,30})[:：]\s*(.*)$/);
+        if (m && !pairs.some(p => keyN(p[0]) === keyN(m[1]))) pairs.push([m[1], m[2]]);
+        else if (!m) free.push(line);
+      }
+      if (free.length) pairs.push(['備註', free.join('\n')]);
+    }
+    let folder = pm.parentElement; while (folder && folder.localName !== 'Folder') folder = folder.parentElement;
+    const fn = folder && kid(folder, 'name');
+    const p = toPoint(pairs, { lat: nums[1], lng: nums[0] }, fn ? norm(fn.textContent) : '');
+    if (p) pts.push(p); else skipped++;
+  }
+  return { pts: mergeSame(pts), skipped };
+}
+
+async function parseFile(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const buf = await file.arrayBuffer();
+  if (ext === 'kml') return parseKML(decodeText(buf));
+  if (ext === 'kmz') {
+    if (!window.JSZip) throw new Error('KMZ 解壓元件載入失敗，請重新整理後再試');
+    const zip = await JSZip.loadAsync(buf);
+    const f = zip.file('doc.kml') || zip.file(/\.kml$/i)[0];
+    if (!f) throw new Error('KMZ 檔裡找不到 KML 資料');
+    return parseKML(decodeText(await f.async('arraybuffer')));
+  }
+  if (!window.XLSX) throw new Error('試算表元件載入失敗，請重新整理後再試');
+  if (ext === 'csv') return parseTable(XLSX.read(decodeText(buf), { type: 'string', raw: true }));
+  if (ext === 'xlsx' || ext === 'xls') return parseTable(XLSX.read(buf, { type: 'array' }));
+  throw new Error('不支援的檔案格式：' + ext + '（請用 xlsx、CSV、KML 或 KMZ）');
+}
+
+/* ===== 狀態 ===== */
+let points = store.get('sp-points', null);   // [{id,name,lat,lng,group,address,note,equip,extra,on}]
+let openId = null, query = '';
+const save = () => { if (!store.set('sp-points', points)) toast('點位數量太多，無法儲存在此瀏覽器，重新整理後需重新匯入', true); };
+let seq = Date.now();
+const withIds = arr => arr.map(p => ({ ...p, id: 'p' + (seq++).toString(36), on: true }));
+
+/* ===== 地圖引擎：Google（有金鑰）或 Leaflet + OpenStreetMap ===== */
+let engine = null;
+const markers = new Map();
+
+function popNode(p) {
+  const d = document.createElement('div'); d.className = 'pop';
+  const h = document.createElement('h3'); h.textContent = p.name; d.append(h);
+  const m = document.createElement('div'); m.className = 'm';
+  m.textContent = [p.group, p.address].filter(Boolean).join(' · ') || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`; d.append(m);
+  const t = document.createElement('div'); t.className = 't'; t.textContent = `掛載設備（${p.equip.length}）`; d.append(t);
+  if (p.equip.length) { const ul = document.createElement('ul'); for (const e of p.equip) { const li = document.createElement('li'); li.textContent = e; ul.append(li); } d.append(ul); }
+  else { const n = document.createElement('div'); n.textContent = '無設備資料'; n.style.color = '#55687A'; d.append(n); }
+  if (p.extra.length || p.note) {
+    const t2 = document.createElement('div'); t2.className = 't'; t2.textContent = '其他資訊'; d.append(t2);
+    const dl = document.createElement('dl');
+    for (const [k, v] of (p.note ? [...p.extra, ['備註', p.note]] : p.extra)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+    d.append(dl);
+  }
+  return d;
+}
+
+const ENGINES = {
+  google(el) {
+    const map = new google.maps.Map(el, { center: CONFIG.CENTER, zoom: CONFIG.ZOOM, zoomControl: true, mapTypeControl: true, streetViewControl: false, fullscreenControl: true, gestureHandling: 'greedy' });
+    const info = new google.maps.InfoWindow();
+    info.addListener('closeclick', () => { openId = null; renderList(); });
+    const icon = sel => ({ path: google.maps.SymbolPath.CIRCLE, scale: sel ? 10 : 8, fillColor: sel ? '#F2994A' : '#1E88E5', fillOpacity: 1, strokeColor: '#FFFFFF', strokeWeight: 2 });
+    return {
+      name: 'Google 地圖',
+      add(p, onClick) { const m = new google.maps.Marker({ position: { lat: p.lat, lng: p.lng }, map, title: p.name, icon: icon(false) }); m.addListener('click', onClick); return m; },
+      remove(m) { m.setMap(null); },
+      show(m, on) { m.setMap(on ? map : null); },
+      select(m, sel) { m.setIcon(icon(sel)); m.setZIndex(sel ? 999 : null); },
+      open(m, node) { info.setContent(node); info.open({ anchor: m, map }); },
+      close() { info.close(); },
+      fit(list) { if (!list.length) return; if (list.length === 1) { map.setCenter(list[0]); map.setZoom(17); return; } const b = new google.maps.LatLngBounds(); list.forEach(p => b.extend(p)); map.fitBounds(b, 40); },
+      pan(p) { map.panTo(p); if (map.getZoom() < 16) map.setZoom(16); }
+    };
+  },
+  leaflet(el) {
+    const map = L.map(el, { zoomControl: true }).setView([CONFIG.CENTER.lat, CONFIG.CENTER.lng], CONFIG.ZOOM);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    const pop = L.popup({ maxWidth: 300, autoPan: true });
+    map.on('popupclose', () => { if (openId) { const m = markers.get(openId); if (m) engine.select(m, false); openId = null; renderList(); } });
+    const style = sel => ({ radius: sel ? 10 : 8, color: '#FFFFFF', weight: 2, fillColor: sel ? '#F2994A' : '#1E88E5', fillOpacity: 1 });
+    return {
+      name: 'OpenStreetMap',
+      add(p, onClick) { const m = L.circleMarker([p.lat, p.lng], style(false)).addTo(map); m.bindTooltip(p.name); m.on('click', onClick); return m; },
+      remove(m) { m.remove(); },
+      show(m, on) { if (on) m.addTo(map); else m.remove(); },
+      select(m, sel) { m.setStyle(style(sel)); if (sel) m.bringToFront(); },
+      open(m, node) { pop.setLatLng(m.getLatLng()).setContent(node).openOn(map); },
+      close() { map.closePopup(pop); },
+      fit(list) { if (!list.length) return; if (list.length === 1) { map.setView([list[0].lat, list[0].lng], 17); return; } map.fitBounds(L.latLngBounds(list.map(p => [p.lat, p.lng])), { padding: [40, 40] }); },
+      pan(p) { map.setView([p.lat, p.lng], Math.max(map.getZoom(), 16)); }
+    };
+  },
+  none() {
+    return { name: '地圖無法載入', add() { return {}; }, remove() {}, show() {}, select() {}, open() {}, close() {}, fit() {}, pan() {} };
+  }
+};
+
+function drawMarkers(fit) {
+  for (const m of markers.values()) engine.remove(m);
+  markers.clear(); openId = null; engine.close();
+  for (const p of points || []) {
+    const m = engine.add(p, () => toggleEquip(p.id, false));
+    engine.show(m, p.on); markers.set(p.id, m);
+  }
+  if (fit) engine.fit((points || []).filter(p => p.on));
+}
+
+/* 點位點一下：顯示掛載設備；再點一下：隱藏 */
+function toggleEquip(id, pan) {
+  const p = points.find(x => x.id === id); if (!p) return;
+  const prev = openId && markers.get(openId);
+  if (prev) engine.select(prev, false);
+  if (openId === id) { openId = null; engine.close(); renderList(); return; }
+  if (!p.on) { p.on = true; engine.show(markers.get(id), true); save(); }
+  openId = id;
+  const m = markers.get(id);
+  engine.select(m, true);
+  if (pan) engine.pan(p);
+  engine.open(m, popNode(p));
+  renderList();
+}
+
+function setOn(ids, on) {
+  for (const p of points) if (ids.has(p.id)) {
+    p.on = on; engine.show(markers.get(p.id), on);
+    if (!on && openId === p.id) { engine.select(markers.get(p.id), false); openId = null; engine.close(); }
+  }
+  save(); renderList();
+}
+
+/* ===== 清單 ===== */
+function match(p) {
+  if (!query) return true;
+  return [p.name, p.group, p.address, ...p.equip].some(s => String(s).toLowerCase().includes(query));
+}
+function renderList() {
+  const list = $('list'), all = points || [];
+  $('nAll').textContent = all.length; $('nOn').textContent = all.filter(p => p.on).length;
+  if (!all.length) {
+    const e = document.createElement('div'); e.className = 'empty';
+    e.textContent = '尚未匯入點位。\n請按上方「匯入點位」選擇 xlsx、CSV、KML 或 KMZ 檔案，或直接把檔案拖進畫面。';
+    e.style.whiteSpace = 'pre-line'; list.replaceChildren(e); return;
+  }
+  const shown = all.filter(match);
+  if (!shown.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = '找不到符合的點位'; list.replaceChildren(e); return; }
+  const groups = new Map();
+  for (const p of shown) { const g = p.group || ''; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+  const showGroupHead = groups.size > 1 || (groups.size === 1 && [...groups.keys()][0] !== '');
+  const nodes = [];
+  for (const [g, ps] of groups) {
+    if (showGroupHead) {
+      const gh = document.createElement('div'); gh.className = 'grp';
+      const lb = document.createElement('label');
+      const cb = document.createElement('input'); cb.type = 'checkbox';
+      const onN = ps.filter(p => p.on).length;
+      cb.checked = onN === ps.length; cb.indeterminate = onN > 0 && onN < ps.length;
+      cb.addEventListener('change', () => setOn(new Set(ps.map(p => p.id)), cb.checked));
+      const sp = document.createElement('span'); sp.textContent = `${g || '未分類'}（${ps.length}）`;
+      lb.append(cb, sp); gh.append(lb); nodes.push(gh);
+    }
+    for (const p of ps) {
+      const row = document.createElement('div'); row.className = 'prow' + (p.on ? '' : ' off') + (openId === p.id ? ' open' : '');
+      const hd = document.createElement('div'); hd.className = 'phead';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = p.on;
+      cb.setAttribute('aria-label', (p.on ? '關閉點位 ' : '開啟點位 ') + p.name);
+      cb.addEventListener('change', () => setOn(new Set([p.id]), cb.checked));
+      const bt = document.createElement('button'); bt.type = 'button';
+      bt.setAttribute('aria-expanded', openId === p.id);
+      bt.setAttribute('aria-label', `${p.name}，${openId === p.id ? '隱藏' : '顯示'}掛載設備`);
+      const tx = document.createElement('span'); tx.style.minWidth = '0';
+      const nm = document.createElement('div'); nm.className = 'pname'; nm.textContent = p.name;
+      tx.append(nm);
+      if (p.address) { const mt = document.createElement('div'); mt.className = 'pmeta'; mt.textContent = p.address; tx.append(mt); }
+      const ch = document.createElement('span'); ch.className = 'chip' + (p.equip.length ? '' : ' none');
+      ch.textContent = (p.equip.length ? `${p.equip.length} 項設備` : '無設備') + (openId === p.id ? ' ▴' : ' ▾');
+      bt.append(tx, ch);
+      bt.addEventListener('click', () => toggleEquip(p.id, true));
+      hd.append(cb, bt); row.append(hd);
+      if (openId === p.id) {
+        const eq = document.createElement('div'); eq.className = 'eq';
+        if (p.equip.length) for (const e of p.equip) { const s = document.createElement('span'); s.textContent = e; eq.append(s); }
+        else { const s = document.createElement('span'); s.className = 'none'; s.textContent = '此點位沒有掛載設備資料'; eq.append(s); }
+        row.append(eq);
+      }
+      nodes.push(row);
+    }
+  }
+  list.replaceChildren(...nodes);
+  const cur = list.querySelector('.prow.open'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+}
+
+/* ===== 匯入 ===== */
+async function importFile(file) {
+  if (!file) return;
+  try {
+    const { pts, skipped } = await parseFile(file);
+    if (!pts.length) { toast(`「${file.name}」裡沒有讀到含座標的點位，請確認有緯度、經度（或 TWD97 座標）欄位`, true); return; }
+    const add = withIds(pts);
+    points = $('mode').value === 'append' && points ? [...points, ...add] : add;
+    save(); drawMarkers(true); renderList();
+    const eqN = add.filter(p => p.equip.length).length;
+    toast(`已匯入 ${add.length} 個點位（${eqN} 個有掛載設備）` + (skipped ? `，略過 ${skipped} 筆沒有座標的資料` : ''));
+  } catch (e) {
+    console.error('[Points] 匯入失敗', e);
+    toast('匯入失敗：' + (e && e.message ? e.message : '檔案無法讀取'), true);
+  }
+}
+window.__spImport = importFile;   // 供測試使用
+
+$('importBtn').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', e => { importFile(e.target.files[0]); e.target.value = ''; });
+let dragN = 0;
+addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { dragN++; $('drop').classList.add('show'); } });
+addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('drop').classList.remove('show'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('drop').classList.remove('show'); importFile(e.dataTransfer?.files?.[0]); });
+
+$('allOn').addEventListener('click', () => setOn(new Set((points || []).filter(match).map(p => p.id)), true));
+$('allOff').addEventListener('click', () => setOn(new Set((points || []).filter(match).map(p => p.id)), false));
+$('q').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); renderList(); });
+
+let clearArm;
+$('clearBtn').addEventListener('click', () => {
+  const b = $('clearBtn');
+  if (!points || !points.length) { toast('目前沒有點位'); return; }
+  if (!clearArm) { b.textContent = '再按一次確認清除'; clearArm = setTimeout(() => { clearArm = null; b.textContent = '清除全部點位'; }, 4000); return; }
+  clearTimeout(clearArm); clearArm = null; b.textContent = '清除全部點位';
+  points = []; save(); drawMarkers(false); renderList(); toast('已清除全部點位');
+});
+
+$('tplBtn').addEventListener('click', () => {
+  const csv = '\uFEFF點位名稱,緯度,經度,掛載設備,類別,地址,備註\n範例點位（請刪除此列）,24.80390,120.96470,"360°攝影機、空品感測器、廣播喇叭",示範區,新竹市東區,掛載設備可用頓號或逗號分隔\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = '智慧桿點位範本.csv'; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+/* ===== 啟動 ===== */
+function start(kind) {
+  try { engine = ENGINES[kind]($('map')); }
+  catch (e) { console.error('[Map]', e); engine = window.L ? ENGINES.leaflet($('map')) : ENGINES.none(); }
+  $('engine').textContent = '地圖：' + engine.name;
+  drawMarkers(true); renderList();
+}
+
+async function boot() {
+  if (!points) {
+    try {
+      const r = await fetch(CONFIG.DEFAULT_POINTS_URL, { cache: 'no-store' });
+      if (r.ok) { const d = await r.json(); if (Array.isArray(d)) { points = withIds(d.map(p => ({ group: '', address: '', note: '', extra: [], equip: [], ...p }))); } }
+    } catch (e) {}
+    if (!points) points = [];
+  }
+  const key = CONFIG.GOOGLE_MAPS_KEY || store.get('sp-gmaps-key', '');
+  $('keyInp').value = key && !CONFIG.GOOGLE_MAPS_KEY ? key : '';
+  if (!key) { $('keyBanner').hidden = false; start(window.L ? 'leaflet' : 'none'); return; }
+  let done = false;
+  window.gm_authFailure = () => {           // 金鑰無效或網域未授權
+    $('keyBanner').hidden = false; $('keyMsg').textContent = 'Google 地圖金鑰無效或未授權此網域，已改用 OpenStreetMap 顯示。';
+    if (engine && engine.name === 'Google 地圖') { $('map').replaceChildren(); start(window.L ? 'leaflet' : 'none'); }
+  };
+  window.__gmReady = () => { if (!done) { done = true; start('google'); } };
+  const s = document.createElement('script');
+  s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&callback=__gmReady&language=zh-TW&region=TW&loading=async';
+  s.async = true;
+  s.onerror = () => { if (!done) { done = true; $('keyBanner').hidden = false; $('keyMsg').textContent = 'Google 地圖載入失敗，已改用 OpenStreetMap 顯示。'; start(window.L ? 'leaflet' : 'none'); } };
+  document.head.append(s);
+  setTimeout(() => { if (!done) s.onerror(); }, 12000);
+}
+$('keyBtn').addEventListener('click', () => {
+  const k = $('keyInp').value.trim();
+  store.set('sp-gmaps-key', k); location.reload();
+});
+
+boot();
+}
+</script>
+</body>
+</html>
