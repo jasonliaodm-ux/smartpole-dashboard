@@ -31,7 +31,7 @@ select,.inp{height:44px;background:var(--bg);color:var(--ink);border:1px solid #
 .hint{font-size:13px;color:var(--dim)}
 .banner{margin:0 24px 12px;padding:10px 14px;border-radius:10px;background:#2E2810;color:#F7DA7A;font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .banner[hidden]{display:none}
-.banner .inp{height:36px;width:min(360px,100%);font:13px var(--mono)}
+.banner .inp{height:36px;width:min(300px,100%);font:13px var(--mono)}
 main{flex:1;display:flex;gap:16px;padding:0 24px 20px;min-height:0}
 aside{width:340px;flex:none;display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;min-height:0}
 .sum{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
@@ -104,10 +104,10 @@ input[type=checkbox]{width:20px;height:20px;accent-color:#7FD8E6;margin:0;flex:n
     <option value="replace">取代現有點位</option>
     <option value="append">加入現有點位</option>
   </select>
-  <span class="hint">支援 xlsx、CSV、Google 我的地圖匯出的 KML / KMZ，也可直接把檔案拖進畫面</span>
   <span class="sp"></span>
   <button class="btn sm" type="button" id="tplBtn">下載 CSV 範本</button>
   <button class="btn sm danger" type="button" id="clearBtn">清除全部點位</button>
+  <span class="hint" style="flex-basis:100%">支援 xlsx、CSV、Google 我的地圖匯出的 KML / KMZ，也可以直接把檔案拖進畫面</span>
 </div>
 
 <div class="banner" id="keyBanner" hidden>
