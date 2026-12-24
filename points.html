@@ -108,6 +108,43 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
 .toast.err{border-color:#5A2A2E;color:#F59090}
 .drop{position:fixed;inset:0;z-index:900;background:rgba(11,20,32,.85);border:3px dashed var(--accent);display:none;place-items:center;font-size:22px;font-weight:700;color:var(--accent)}
 .drop.show{display:grid}
+.mapbtn.on{background:#F2C94C;color:#13202E}
+.tags{display:flex;align-items:center;gap:6px;flex:none}
+.camtag{font-size:12px;font-weight:700;color:#13202E;background:#F2C94C;border-radius:999px;padding:2px 8px}
+.camtag.on{background:#F2994A}
+.legend{position:absolute;left:12px;bottom:44px;z-index:500;background:rgba(255,255,255,.94);color:#13202E;border-radius:10px;padding:8px 12px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:240px;display:flex;flex-direction:column;gap:4px}
+.legend[hidden]{display:none}
+.legend b{font-size:12px}
+.legend .li{display:flex;align-items:center;gap:8px}
+.legend .li i{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:0 0 0 1.5px #fff,0 0 0 2.5px rgba(0,0,0,.15)}
+.legend .more{color:#55687A}
+.player{position:absolute;right:12px;bottom:12px;z-index:650;width:min(480px,calc(100% - 24px));background:#0B1420;border:1px solid #2A4560;border-radius:12px;overflow:hidden;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+.player[hidden]{display:none}
+.phd{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px}
+.phd b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phd .sp{flex:1}
+.pbtn{width:36px;height:36px;border-radius:8px;border:0;background:#13283A;color:var(--ink);display:grid;place-items:center;cursor:pointer;flex:none}
+.pbtn:hover{background:#17324A}
+.pbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pbox{position:relative;aspect-ratio:16/9;background:#000}
+.pbox video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.pmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:#C8D3DD;font-size:14px;background:rgba(0,0,0,.6)}
+.pmsg[hidden]{display:none}
+.popcam{margin:2px 0 6px;min-height:34px;padding:0 12px;border-radius:8px;border:0;background:#F2C94C;color:#13202E;font:700 13px 'Noto Sans TC',sans-serif;cursor:pointer}
+.fs{border:1px solid var(--line);border-radius:12px;padding:10px 14px 12px;margin:0 0 12px}
+.fs legend{padding:0 6px;font-size:14px;font-weight:700;color:var(--mute)}
+.opts{display:flex;flex-wrap:wrap;gap:6px 16px}
+.opt{display:inline-flex;align-items:center;gap:8px;min-height:36px;cursor:pointer;font-size:14px}
+.opt input[type=radio]{width:18px;height:18px;accent-color:#7FD8E6;margin:0}
+.opt .sw{display:inline-flex;gap:2px}
+.opt .sw i{width:12px;height:12px;border-radius:3px}
+.sub2{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.sub2[hidden]{display:none}
+.color{width:56px;height:36px;border:1px solid #2A4560;border-radius:8px;background:var(--bg);padding:2px;cursor:pointer}
+.inp.sm{height:36px;font-size:14px;width:100%}
+.inp.mono{font-family:var(--mono);font-size:13px}
+.cols .warn{font-size:12px;color:#F7DA7A;margin-top:2px}
+.cols .warn:empty{display:none}
 @media(max-width:860px){
   main{flex-direction:column}
   aside{width:auto;order:2}
@@ -115,7 +152,7 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
   .mapwrap{min-height:55vh;flex:none;order:1}
   main:fullscreen .mapwrap,main.fsfake .mapwrap{flex:1}
 }
-@media(max-width:600px){header,.tools{padding-left:14px;padding-right:14px}main{padding:0 14px 14px}.banner{margin:0 14px 12px}.mapbtn span{display:none}}
+@media(max-width:600px){header,.tools{padding-left:14px;padding-right:14px}main{padding:0 14px 14px}.banner{margin:0 14px 12px}.mapbtn span{display:none}.legend{bottom:12px;max-width:150px}.player{bottom:auto;top:58px}}
 </style>
 </head>
 <body>
@@ -143,6 +180,7 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
     <option value="append">加入現有點位</option>
   </select>
   <button class="btn sm" type="button" id="fieldsBtn">顯示欄位</button>
+  <button class="btn sm" type="button" id="camBtn">攝影機設定</button>
   <span class="sp"></span>
   <button class="btn sm" type="button" id="tplBtn">下載 CSV 範本</button>
   <button class="btn sm danger" type="button" id="clearBtn">清除全部點位</button>
@@ -182,6 +220,12 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
   <div class="mapwrap">
     <div id="map" role="region" aria-label="智慧桿點位地圖"></div>
     <div class="mapctl">
+      <button class="mapbtn" type="button" id="camModeBtn" aria-pressed="false" title="開啟後點擊點位即可播放攝影機影像">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg><span id="camModeTx">攝影機模式</span>
+      </button>
+      <button class="mapbtn" type="button" id="cfgBtn" title="地圖設定：底圖、顯示物件、色系">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg><span>地圖設定</span>
+      </button>
       <button class="mapbtn" type="button" id="listBtn" aria-controls="aside" title="展開／收合清單">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span id="listBtnTx">收合清單</span>
       </button>
@@ -189,9 +233,59 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg><span id="fsTx">全螢幕</span>
       </button>
     </div>
+    <div class="legend" id="legend" hidden></div>
+    <div class="player" id="player" hidden role="region" aria-label="攝影機影像">
+      <div class="phd">
+        <div style="min-width:0"><b id="plTitle"></b><div class="pmeta" id="plSub"></div></div>
+        <span class="sp"></span>
+        <button class="pbtn" type="button" id="plFs" aria-label="全螢幕播放"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg></button>
+        <button class="pbtn" type="button" id="plClose" aria-label="關閉影像"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="pbox" id="plBox"><video id="plVid" muted autoplay playsinline controls></video><div class="pmsg" id="plMsg" hidden></div></div>
+    </div>
     <div class="engine" id="engine">地圖載入中…</div>
   </div>
 </main>
+
+<!-- 地圖設定 -->
+<div class="modal" id="cfgDlg" role="dialog" aria-modal="true" aria-labelledby="cfgTitle">
+  <div class="dlg" style="width:min(640px,100%)">
+    <header><h2 id="cfgTitle">地圖設定</h2><div class="hint">設定只儲存在這台裝置的瀏覽器。</div></header>
+    <div class="body">
+      <fieldset class="fs"><legend>底圖</legend><div class="opts" id="cfgBase"></div></fieldset>
+      <fieldset class="fs"><legend>顯示物件</legend><div class="opts" id="cfgObj"></div></fieldset>
+      <fieldset class="fs"><legend>點位色系</legend>
+        <div class="opts" id="cfgMode"></div>
+        <div id="cfgPalRow" class="sub2"><div class="hint">色盤</div><div class="opts" id="cfgPal"></div></div>
+        <div id="cfgSingleRow" class="sub2"><label for="cfgSingle" class="hint">點位顏色</label> <input type="color" id="cfgSingle" class="color"></div>
+      </fieldset>
+    </div>
+    <footer><button class="btn" type="button" id="cfgReset">還原預設</button><span class="sp"></span><button class="btn" type="button" id="cfgCancel">取消</button><button class="btn pri" type="button" id="cfgOk">套用</button></footer>
+  </div>
+</div>
+
+<!-- 攝影機設定 -->
+<div class="modal" id="camDlg" role="dialog" aria-modal="true" aria-labelledby="camTitle">
+  <div class="dlg" style="width:min(1000px,100%)">
+    <header>
+      <h2 id="camTitle">攝影機設定</h2>
+      <div class="hint">為每個點位填寫攝影機串流網址（HLS .m3u8）。開啟地圖右上角的「攝影機模式」後，點擊點位就會播放影像。</div>
+      <div class="row2" style="margin-top:10px;align-items:center">
+        <input class="inp" id="camQ" type="search" placeholder="搜尋點位" aria-label="搜尋點位" style="flex:1;min-width:180px">
+        <button class="btn sm" type="button" id="camTpl">下載 Excel 範本</button>
+        <button class="btn sm" type="button" id="camImp">匯入 Excel</button>
+        <input type="file" id="camFile" accept=".xlsx,.xls,.csv" hidden>
+      </div>
+    </header>
+    <div class="body">
+      <table class="cols">
+        <thead><tr><th>點位</th><th>攝影機名稱</th><th>串流網址</th><th></th></tr></thead>
+        <tbody id="camRows"></tbody>
+      </table>
+    </div>
+    <footer><span class="hint" id="camCount"></span><span class="sp"></span><button class="btn" type="button" id="camCancel">取消</button><button class="btn pri" type="button" id="camOk">儲存</button></footer>
+  </div>
+</div>
 
 <!-- 匯入欄位設定 -->
 <div class="modal" id="mapDlg" role="dialog" aria-modal="true" aria-labelledby="mapTitle">
@@ -243,6 +337,7 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="drop" id="drop">放開以匯入點位檔案</div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -280,7 +375,8 @@ const RX = {
   name: /^(點位名稱|點位|名稱|杆名|桿名|站名|name|title|名字|地點)$|名稱$/,
   code: /^(杆號|桿號|杆位|桿位|編號|點位編號|序號|id|no)$/,
   equip: /掛載|設備|equipment|device/,
-  group: /^(類別|分類|圖層|類型|群組|區域|行政區|category|layer|type|group|folder)$/
+  group: /^(類別|分類|圖層|類型|群組|區域|行政區|category|layer|type|group|folder)$/,
+  cam: /串流|stream|m3u8|hls|影像網址|攝影機網址|監視器網址|鏡頭網址|rtsp|videourl|camurl|^url$|網址$/
 };
 const YES = /^(v|✓|✔|o|是|有|y|yes|1|true|●|◎|○|√)$/i;
 const NO = /^(x|✗|✘|否|無|n|no|0|false|-|－)$/i;
@@ -288,7 +384,7 @@ const splitEq = s => norm(s).split(/[、,，;；\/／|｜\n]+/).map(x => x.trim(
 const num = v => { const n = parseFloat(String(v).replace(/[^\d.\-eE]/g, '')); return isFinite(n) ? n : NaN; };
 const ROLES = [
   ['name', '點位名稱'], ['lat', '緯度（Y）'], ['lng', '經度（X）'], ['coord', '經緯度同一欄'],
-  ['equip', '掛載設備'], ['group', '分類／圖層'], ['info', '一般資訊'], ['skip', '不匯入']
+  ['equip', '掛載設備'], ['group', '分類／圖層'], ['cam', '攝影機串流網址'], ['info', '一般資訊'], ['skip', '不匯入']
 ];
 
 /* TWD97 TM2（中央經線 121°）轉 WGS84 */
@@ -419,6 +515,7 @@ function columnsOf(recs, geo) {
     if (c.role) continue;
     const k = keyN(c.key);
     if (geo && (RX.lat.test(k) || RX.lng.test(k) || RX.coord.test(k))) c.role = 'skip';
+    else if (RX.cam.test(k)) c.role = 'cam';
     else if (RX.equip.test(k) && !/數量|數$|狀態/.test(k)) c.role = 'equip';
     else if (c.flag && c.yes > 0 && !/是否|狀態|status/.test(k)) c.role = 'equip';   // 打勾式設備欄
     else if (!c.vals) c.role = 'skip';
@@ -445,6 +542,7 @@ function buildPoints(recs, cols) {
       else if (ro === 'coord') { const m = v.match(/-?\d+(\.\d+)?/g); if (m && m.length >= 2 && !both) both = [+m[0], +m[1]]; }
       else if (ro === 'name') { if (!p.name) p.name = v; else p.fields.push([k, v]); }
       else if (ro === 'group') { if (!p.group) p.group = v; }
+      else if (ro === 'cam') { if (!p.cam) p.cam = { url: v, name: '' }; }
       else if (ro === 'equip') {
         if (YES.test(v)) p.equip.push(norm(k).replace(/^(掛載)?設備[:：]?/, '') || norm(k));
         else if (!NO.test(v)) p.equip.push(...splitEq(v));
@@ -499,8 +597,44 @@ const save = () => {
 const showSet = () => new Set(meta.fields.filter(f => f.show).map(f => f.key));
 const typesOf = p => p.equip.length ? p.equip : [NONE_TYPE];
 const typePass = p => typesOf(p).some(t => !typeOff.has(t));
-const visible = p => p.on && typePass(p);
+const visible = p => p.on && typePass(p) && cfg.obj.markers && !(camMode && cfg.obj.camOnly && !hasCam(p));
 const labelOf = p => !meta.label ? '' : meta.label === '__name' ? p.name : ((p.fields.find(f => f[0] === meta.label) || [])[1] || '');
+
+/* ===== 地圖設定（底圖、顯示物件、色系） ===== */
+const BASES = {
+  leaflet: [
+    ['osm', 'OpenStreetMap 標準', 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '&copy; OpenStreetMap contributors', 19],
+    ['nlsc', '臺灣通用電子地圖（國土測繪中心）', 'https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', '&copy; 內政部國土測繪中心', 20],
+    ['nlsc_photo', '正射影像（國土測繪中心）', 'https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}', '&copy; 內政部國土測繪中心', 20],
+    ['light', '淺色（CARTO）', 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', '&copy; OpenStreetMap contributors &copy; CARTO', 20],
+    ['dark', '深色（CARTO）', 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', '&copy; OpenStreetMap contributors &copy; CARTO', 20],
+    ['sat', '衛星影像（Esri）', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Tiles &copy; Esri', 19]
+  ],
+  google: [['roadmap', '道路地圖'], ['satellite', '衛星影像'], ['hybrid', '衛星＋路名'], ['terrain', '地形'], ['gdark', '深色道路']]
+};
+const PALETTES = {
+  default: ['#1E88E5', '#F2994A', '#2FBF71', '#9B51E0', '#EB5757', '#00ACC1', '#F2C94C', '#8D6E63', '#EC407A', '#7CB342'],
+  bold: ['#E53935', '#1E88E5', '#FDD835', '#43A047', '#8E24AA', '#FB8C00', '#00ACC1', '#6D4C41', '#D81B60', '#3949AB'],
+  soft: ['#7FB3D5', '#F5B7B1', '#A9DFBF', '#D7BDE2', '#F9E79F', '#A3E4D7', '#F8C471', '#AEB6BF', '#F1948A', '#85C1E9'],
+  ocean: ['#0B3C5D', '#1D6996', '#328CC1', '#5DADE2', '#76D7C4', '#16A085', '#117A65', '#48C9B0', '#2E86C1', '#1ABC9C']
+};
+const COUNT_COLORS = ['#9AA8B5', '#90CAF9', '#42A5F5', '#1565C0', '#0D2F6E'];   // 0、1-2、3-4、5-6、7 以上
+const COUNT_LABELS = ['無設備', '1–2 項', '3–4 項', '5–6 項', '7 項以上'];
+const CFG_DEFAULT = { base: 'osm', gbase: 'roadmap', obj: { markers: true, labels: true, camBadge: true, legend: true, camOnly: false }, color: { mode: 'single', palette: 'default', single: '#1E88E5' } };
+let cfg = (() => { const c = store.get('sp-mapcfg', {}); return { ...CFG_DEFAULT, ...c, obj: { ...CFG_DEFAULT.obj, ...(c.obj || {}) }, color: { ...CFG_DEFAULT.color, ...(c.color || {}) } }; })();
+let camMode = store.get('sp-cam-mode', false);
+
+const groupsList = () => { const g = []; for (const p of points || []) { const k = p.group || '未分類'; if (!g.includes(k)) g.push(k); } return g; };
+function colorOf(p) {
+  if (cfg.color.mode === 'group') { const pal = PALETTES[cfg.color.palette] || PALETTES.default; return pal[groupsList().indexOf(p.group || '未分類') % pal.length]; }
+  if (cfg.color.mode === 'count') { const n = p.equip.length; return COUNT_COLORS[n === 0 ? 0 : Math.min(4, Math.ceil(n / 2))]; }
+  return cfg.color.single || '#1E88E5';
+}
+const hasCam = p => !!(p.cam && p.cam.url);
+function styleOf(p, sel) {
+  const cam = hasCam(p) && cfg.obj.camBadge;
+  return { fill: sel ? '#F2994A' : colorOf(p), stroke: cam ? '#F2C94C' : '#FFFFFF', weight: cam ? 4 : 2, radius: sel ? 11 : (cam ? 9 : 8) };
+}
 
 /* ===== 地圖引擎 ===== */
 let engine = null;
@@ -510,6 +644,11 @@ function popNode(p) {
   const d = el('div', 'pop');
   d.append(el('h3', '', p.name));
   d.append(el('div', 'm', p.group || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`));
+  if (hasCam(p)) {
+    const b = el('button', 'popcam', '播放攝影機影像'); b.type = 'button';
+    b.addEventListener('click', () => openCam(p));
+    d.append(b);
+  }
   d.append(el('div', 't', `掛載設備（${p.equip.length}）`));
   if (p.equip.length) {
     const ul = el('ul');
@@ -524,39 +663,46 @@ function popNode(p) {
   return d;
 }
 
+const GOOGLE_DARK = [
+  { elementType: 'geometry', stylers: [{ color: '#1d2c3c' }] }, { elementType: 'labels.text.fill', stylers: [{ color: '#9fb0c0' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#0b1420' }] }, { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#2a4560' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0e1824' }] }, { featureType: 'poi', stylers: [{ visibility: 'off' }] }
+];
+const onPopClosed = () => { const id = openId; openId = null; if (id) repaint(id); renderList(); };
+
 const ENGINES = {
   google(box) {
-    const map = new google.maps.Map(box, { center: CONFIG.CENTER, zoom: CONFIG.ZOOM, zoomControl: true, mapTypeControl: true,
-      mapTypeControlOptions: { position: google.maps.ControlPosition.LEFT_TOP }, streetViewControl: false, fullscreenControl: false, gestureHandling: 'greedy' });
+    const map = new google.maps.Map(box, { center: CONFIG.CENTER, zoom: CONFIG.ZOOM, zoomControl: true, mapTypeControl: false,
+      streetViewControl: false, fullscreenControl: false, gestureHandling: 'greedy' });
     const info = new google.maps.InfoWindow();
-    info.addListener('closeclick', () => { const m = openId && markers.get(openId); if (m) engine.select(m, false); openId = null; renderList(); });
-    const icon = sel => ({ path: google.maps.SymbolPath.CIRCLE, scale: sel ? 10 : 8, fillColor: sel ? '#F2994A' : '#1E88E5', fillOpacity: 1, strokeColor: '#FFFFFF', strokeWeight: 2, labelOrigin: new google.maps.Point(0, 3.2) });
+    info.addListener('closeclick', onPopClosed);
+    const icon = st => ({ path: google.maps.SymbolPath.CIRCLE, scale: st.radius, fillColor: st.fill, fillOpacity: 1, strokeColor: st.stroke, strokeWeight: st.weight, labelOrigin: new google.maps.Point(0, 3.2) });
     return {
-      name: 'Google 地圖',
-      add(p, onClick) { const m = new google.maps.Marker({ position: { lat: p.lat, lng: p.lng }, map, title: p.name, icon: icon(false) }); m.addListener('click', onClick); return m; },
+      kind: 'google', name: 'Google 地圖',
+      add(p, onClick) { const m = new google.maps.Marker({ position: { lat: p.lat, lng: p.lng }, map, title: p.name }); m.addListener('click', onClick); return m; },
       remove(m) { m.setMap(null); },
       show(m, on) { if (on !== (m.getMap() != null)) m.setMap(on ? map : null); },
-      select(m, sel) { m.setIcon(icon(sel)); m.setZIndex(sel ? 999 : null); },
-      label(m, text) { m.setLabel(text ? { text, color: '#13202E', fontSize: '12px', fontWeight: '700' } : null); },
+      paint(m, st) { m.setIcon(icon(st)); m.setZIndex(st.radius > 10 ? 999 : null); },
+      label(m, text) { m.setLabel(text ? { text, color: cfg.gbase === 'gdark' || cfg.gbase === 'satellite' || cfg.gbase === 'hybrid' ? '#FFFFFF' : '#13202E', fontSize: '12px', fontWeight: '700' } : null); },
       open(m, node) { info.setContent(node); info.open({ anchor: m, map }); },
       close() { info.close(); },
       fit(list) { if (!list.length) return; if (list.length === 1) { map.setCenter(list[0]); map.setZoom(17); return; } const b = new google.maps.LatLngBounds(); list.forEach(p => b.extend(p)); map.fitBounds(b, 40); },
       pan(p) { map.panTo(p); if (map.getZoom() < 16) map.setZoom(16); },
-      resize() {}
+      resize() {},
+      setBase(id) { if (id === 'gdark') { map.setMapTypeId('roadmap'); map.setOptions({ styles: GOOGLE_DARK }); } else { map.setOptions({ styles: null }); map.setMapTypeId(id); } }
     };
   },
   leaflet(box) {
     const map = L.map(box, { zoomControl: true }).setView([CONFIG.CENTER.lat, CONFIG.CENTER.lng], CONFIG.ZOOM);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    let tiles = null;
     const pop = L.popup({ maxWidth: 320, autoPan: true });
-    map.on('popupclose', () => { if (openId) { const m = markers.get(openId); if (m) engine.select(m, false); openId = null; renderList(); } });
-    const style = sel => ({ radius: sel ? 10 : 8, color: '#FFFFFF', weight: 2, fillColor: sel ? '#F2994A' : '#1E88E5', fillOpacity: 1 });
+    map.on('popupclose', () => { if (openId) onPopClosed(); });
     return {
-      name: 'OpenStreetMap',
-      add(p, onClick) { const m = L.circleMarker([p.lat, p.lng], style(false)).addTo(map); m._nm = p.name; m.on('click', onClick); return m; },
+      kind: 'leaflet', name: 'OpenStreetMap',
+      add(p, onClick) { const m = L.circleMarker([p.lat, p.lng]).addTo(map); m._nm = p.name; m.on('click', onClick); return m; },
       remove(m) { m.remove(); },
       show(m, on) { if (on !== map.hasLayer(m)) { if (on) m.addTo(map); else m.remove(); } },
-      select(m, sel) { m.setStyle(style(sel)); if (sel) m.bringToFront(); },
+      paint(m, st) { m.setStyle({ radius: st.radius, color: st.stroke, weight: st.weight, fillColor: st.fill, fillOpacity: 1 }); if (st.radius > 10) m.bringToFront(); },
       label(m, text) {
         m.unbindTooltip();
         if (text) m.bindTooltip(text, { permanent: true, direction: 'right', offset: [10, 0], className: 'lbl' });
@@ -566,52 +712,70 @@ const ENGINES = {
       close() { map.closePopup(pop); },
       fit(list) { if (!list.length) return; if (list.length === 1) { map.setView([list[0].lat, list[0].lng], 17); return; } map.fitBounds(L.latLngBounds(list.map(p => [p.lat, p.lng])), { padding: [40, 40] }); },
       pan(p) { map.setView([p.lat, p.lng], Math.max(map.getZoom(), 16)); },
-      resize() { map.invalidateSize(); }
+      resize() { map.invalidateSize(); },
+      setBase(id) {
+        const b = BASES.leaflet.find(x => x[0] === id) || BASES.leaflet[0];
+        if (tiles) tiles.remove();
+        tiles = L.tileLayer(b[2], { maxZoom: b[4], maxNativeZoom: Math.min(b[4], 19), attribution: b[3], subdomains: 'abc' }).addTo(map);
+        this.name = b[1];
+      }
     };
   },
   none() {
-    return { name: '地圖無法載入', add() { return {}; }, remove() {}, show() {}, select() {}, label() {}, open() {}, close() {}, fit() {}, pan() {}, resize() {} };
+    return { kind: 'none', name: '地圖無法載入', add() { return {}; }, remove() {}, show() {}, paint() {}, label() {}, open() {}, close() {}, fit() {}, pan() {}, resize() {}, setBase() {} };
   }
 };
+const applyBase = () => { engine.setBase(engine.kind === 'google' ? cfg.gbase : cfg.base); $('engine').textContent = '底圖：' + (engine.kind === 'google' ? 'Google ' + ((BASES.google.find(b => b[0] === cfg.gbase) || [])[1] || '') : engine.name); };
+
+function repaint(id) { const p = (points || []).find(x => x.id === id), m = markers.get(id); if (p && m) engine.paint(m, styleOf(p, openId === id || camId === id)); }
 
 function drawMarkers(fit) {
   for (const m of markers.values()) engine.remove(m);
   markers.clear(); openId = null; engine.close();
   for (const p of points || []) {
-    const m = engine.add(p, () => toggleEquip(p.id, false));
+    const m = engine.add(p, () => onPointClick(p.id, false));
     markers.set(p.id, m);
   }
   refresh();
   if (fit) engine.fit((points || []).filter(visible));
 }
 
-/* 依點位開關、設備類別篩選，更新地圖與清單 */
+/* 依點位開關、設備類別篩選、地圖設定，更新地圖、圖例與清單 */
 function refresh() {
   for (const p of points || []) {
     const m = markers.get(p.id); if (!m) continue;
     const v = visible(p);
     engine.show(m, v);
-    engine.label(m, labelOf(p));
-    if (!v && openId === p.id) { engine.select(m, false); openId = null; engine.close(); }
+    engine.paint(m, styleOf(p, openId === p.id || camId === p.id));
+    engine.label(m, cfg.obj.labels ? labelOf(p) : '');
+    if (!v && openId === p.id) { openId = null; engine.close(); }
   }
   if (openId) { const p = points.find(x => x.id === openId); engine.open(markers.get(openId), popNode(p)); }
-  renderTypes(); renderList();
+  renderTypes(); renderList(); renderLegend();
 }
 
-/* 點位點一下：顯示掛載設備；再點一下：隱藏 */
+/* 點擊點位：攝影機模式時播放影像；一般模式顯示／隱藏掛載設備 */
+function onPointClick(id, pan) {
+  const p = points.find(x => x.id === id); if (!p) return;
+  if (camMode) {
+    if (pan) engine.pan(p);
+    if (hasCam(p)) { if (camId === id) closeCam(); else openCam(p); }
+    else { toast(`「${p.name}」尚未設定攝影機串流，可到「攝影機設定」填寫`); toggleEquip(id, false); }
+    return;
+  }
+  toggleEquip(id, pan);
+}
 function toggleEquip(id, pan) {
   const p = points.find(x => x.id === id); if (!p) return;
-  const prev = openId && markers.get(openId);
-  if (prev) engine.select(prev, false);
-  if (openId === id) { openId = null; engine.close(); renderList(); return; }
+  const prev = openId;
+  if (openId === id) { openId = null; engine.close(); repaint(id); renderList(); return; }
   if (!p.on) { p.on = true; save(); }
   if (!typePass(p)) { for (const t of typesOf(p)) typeOff.delete(t); store.set('sp-type-off', [...typeOff]); }
   openId = id;
+  if (prev) repaint(prev);
   refresh();
-  const m = markers.get(id);
-  engine.select(m, true);
   if (pan) engine.pan(p);
-  engine.open(m, popNode(p));
+  engine.open(markers.get(id), popNode(p));
 }
 
 function setOn(ids, on) { for (const p of points) if (ids.has(p.id)) p.on = on; save(); refresh(); }
@@ -671,8 +835,11 @@ function renderList() {
       const sub = filtered ? '設備類別已隱藏' : (p.fields.find(f => ss.has(f[0])) || [])[1];
       if (sub) tx.append(el('div', 'pmeta', sub));
       const ch = el('span', 'chip' + (p.equip.length ? '' : ' none'), (p.equip.length ? `${p.equip.length} 項設備` : '無設備') + (isOpen ? ' ▴' : ' ▾'));
-      bt.append(tx, ch);
-      bt.addEventListener('click', () => toggleEquip(p.id, true));
+      const tags = el('span', 'tags');
+      if (hasCam(p)) tags.append(el('span', 'camtag' + (camId === p.id ? ' on' : ''), camId === p.id ? '播放中' : '影像'));
+      tags.append(ch);
+      bt.append(tx, tags);
+      bt.addEventListener('click', () => onPointClick(p.id, true));
       hd.append(cb, bt); row.append(hd);
       if (isOpen) {
         const eq = el('div', 'eq');
@@ -691,7 +858,7 @@ function renderList() {
 let lastFocus;
 function openDlg(id) { lastFocus = document.activeElement; $(id).classList.add('open'); const f = $(id).querySelector('select,input,button'); if (f) f.focus(); }
 function closeDlg(id) { $(id).classList.remove('open'); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
-for (const id of ['mapDlg', 'showDlg']) $(id).addEventListener('keydown', e => { if (e.key === 'Escape') closeDlg(id); });
+for (const id of ['mapDlg', 'showDlg', 'cfgDlg', 'camDlg']) $(id).addEventListener('keydown', e => { if (e.key === 'Escape') closeDlg(id); });
 function labelOptions(sel, keys, cur) {
   sel.replaceChildren(...[['', '不顯示'], ['__name', '點位名稱'], ...keys.map(k => [k, k])].map(([v, t]) => { const o = el('option', '', t); o.value = v; return o; }));
   sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
@@ -745,6 +912,7 @@ $('mapOk').addEventListener('click', () => {
   const { pts, skipped } = buildPoints(recs, cols);
   if (!pts.length) { $('mapErr').textContent = '依目前設定讀不到任何有效座標，請檢查緯度、經度欄位'; return; }
   const add = withIds(pts), append = $('mode').value === 'append' && points && points.length;
+  if (!append && points) for (const np of add) { if (np.cam) continue; const op = points.find(o => o.name === np.name && o.cam); if (op) np.cam = op.cam; }
   points = append ? [...points, ...add] : add;
   const infoCols = cols.filter(c => c.role === 'info');
   const old = append ? meta.fields : [];
@@ -792,7 +960,7 @@ $('clearBtn').addEventListener('click', () => {
   if (!points || !points.length) { toast('目前沒有點位'); return; }
   if (!clearArm) { b.textContent = '再按一次確認清除'; clearArm = setTimeout(() => { clearArm = null; b.textContent = '清除全部點位'; }, 4000); return; }
   clearTimeout(clearArm); clearArm = null; b.textContent = '清除全部點位';
-  points = []; meta = { fields: [], label: '' }; typeOff.clear(); store.set('sp-type-off', []);
+  closeCam(); points = []; meta = { fields: [], label: '' }; typeOff.clear(); store.set('sp-type-off', []);
   save(); drawMarkers(false); toast('已清除全部點位');
 });
 
@@ -837,12 +1005,201 @@ document.addEventListener('fullscreenchange', fsUi);
 document.addEventListener('webkitfullscreenchange', fsUi);
 $('main').addEventListener('keydown', e => { if (e.key === 'Escape' && $('main').classList.contains('fsfake')) { $('main').classList.remove('fsfake'); fsUi(); } });
 
+/* ===== 圖例 ===== */
+function renderLegend() {
+  const lg = $('legend');
+  if (!cfg.obj.legend || !points || !points.length) { lg.hidden = true; return; }
+  const items = [];
+  if (cfg.color.mode === 'group') { const pal = PALETTES[cfg.color.palette] || PALETTES.default; groupsList().forEach((g, i) => items.push([pal[i % pal.length], g])); }
+  else if (cfg.color.mode === 'count') COUNT_COLORS.forEach((c, i) => items.push([c, COUNT_LABELS[i]]));
+  else items.push([cfg.color.single, '智慧桿點位']);
+  if (cfg.obj.camBadge && points.some(hasCam)) items.push(['cam', '有攝影機（金色外框）']);
+  lg.replaceChildren(el('b', '', cfg.color.mode === 'group' ? '分類' : cfg.color.mode === 'count' ? '掛載設備數' : '圖例'), ...items.slice(0, 12).map(([c, t]) => {
+    const r = el('div', 'li'), dot = el('i');
+    if (c === 'cam') { dot.style.background = 'transparent'; dot.style.boxShadow = 'inset 0 0 0 3px #F2C94C'; } else dot.style.background = c;
+    r.append(dot, el('span', '', t)); return r;
+  }));
+  if (items.length > 12) lg.append(el('div', 'more', `…另有 ${items.length - 12} 項`));
+  lg.hidden = false;
+}
+
+/* ===== 攝影機影像播放 ===== */
+let camId = null, hls = null;
+const vid = $('plVid');
+function camMsg(t) { $('plMsg').textContent = t; $('plMsg').hidden = !t; }
+function closeCam() {
+  const id = camId; camId = null;
+  if (hls) { hls.destroy(); hls = null; }
+  vid.pause(); vid.removeAttribute('src'); vid.load();
+  $('player').hidden = true;
+  if (id) repaint(id);
+  renderList();
+}
+function openCam(p) {
+  const url = norm(p.cam && p.cam.url); if (!url) return;
+  const prev = camId; camId = p.id;
+  if (prev && prev !== p.id) repaint(prev);
+  repaint(p.id);
+  $('plTitle').textContent = (p.cam.name || p.name);
+  $('plSub').textContent = p.cam.name ? p.name : '';
+  $('player').hidden = false;
+  if (hls) { hls.destroy(); hls = null; }
+  vid.removeAttribute('src');
+  if (/^rtsp:/i.test(url)) { camMsg('瀏覽器無法直接播放 RTSP 串流，請改填 HLS（.m3u8）網址'); renderList(); return; }
+  if (location.protocol === 'https:' && /^http:/i.test(url)) { camMsg('此網址是 http，https 網頁中的瀏覽器會擋下，請改用 https 串流網址'); renderList(); return; }
+  camMsg('影像載入中…');
+  const isHls = /\.m3u8(\?|$)/i.test(url) || !/\.(mp4|webm|ogg)(\?|$)/i.test(url);
+  const fail = d => { console.warn('[Cam]', d); camMsg('影像無法播放：可能是網址錯誤、串流離線，或對方主機未開放跨網域讀取'); };
+  if (isHls && window.Hls && Hls.isSupported()) {
+    hls = new Hls({ liveSyncDurationCount: 3, lowLatencyMode: true });
+    hls.loadSource(url); hls.attachMedia(vid);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => vid.play().catch(() => {}));
+    hls.on(Hls.Events.ERROR, (_, d) => { if (!d.fatal) return; if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; } fail(d.details); });
+  } else { vid.src = url; vid.play().catch(() => {}); }
+  renderList();
+}
+vid.addEventListener('playing', () => camMsg(''));
+vid.addEventListener('error', () => { if (camId && !hls) camMsg('影像無法播放：可能是網址錯誤或串流離線'); });
+$('plClose').addEventListener('click', closeCam);
+$('plFs').addEventListener('click', () => {
+  const box = $('plBox');
+  try { if (document.fullscreenElement) document.exitFullscreen(); else if (box.requestFullscreen) box.requestFullscreen(); else if (vid.webkitEnterFullscreen) vid.webkitEnterFullscreen(); } catch (e) {}
+});
+function setCamMode(on) {
+  camMode = on; store.set('sp-cam-mode', on);
+  $('camModeBtn').setAttribute('aria-pressed', on); $('camModeBtn').classList.toggle('on', on);
+  $('camModeTx').textContent = on ? '攝影機模式：開' : '攝影機模式';
+  if (!on) closeCam();
+  else { if (openId) { const id = openId; openId = null; engine.close(); repaint(id); } if (points && points.length && !points.some(hasCam)) toast('尚未設定任何攝影機串流，請到上方「攝影機設定」填寫或匯入'); else toast('攝影機模式已開啟：點擊有金色外框的點位即可播放影像'); }
+  refresh();
+}
+$('camModeBtn').addEventListener('click', () => setCamMode(!camMode));
+
+/* ===== 地圖設定對話框 ===== */
+$('cfgBtn').addEventListener('click', () => {
+  const draft = JSON.parse(JSON.stringify(cfg));
+  const bases = engine.kind === 'google' ? BASES.google : BASES.leaflet, cur = engine.kind === 'google' ? draft.gbase : draft.base;
+  $('cfgBase').replaceChildren(...bases.map(([id, name]) => {
+    const lb = el('label', 'opt'), r = el('input'); r.type = 'radio'; r.name = 'cfgBase'; r.value = id; r.checked = id === cur;
+    r.addEventListener('change', () => { if (engine.kind === 'google') draft.gbase = id; else draft.base = id; });
+    lb.append(r, el('span', '', name)); return lb;
+  }));
+  const OBJ = [['markers', '智慧桿點位'], ['labels', '常駐標籤（需在「顯示欄位」選擇標籤欄位）'], ['camBadge', '攝影機點位標示（金色外框）'], ['legend', '圖例'], ['camOnly', '攝影機模式時，只顯示有攝影機的點位']];
+  $('cfgObj').replaceChildren(...OBJ.map(([k, t]) => {
+    const lb = el('label', 'opt'), c = el('input'); c.type = 'checkbox'; c.checked = !!draft.obj[k];
+    c.addEventListener('change', () => { draft.obj[k] = c.checked; });
+    lb.append(c, el('span', '', t)); return lb;
+  }));
+  const MODES = [['single', '單一顏色'], ['group', '依分類／圖層上色'], ['count', '依掛載設備數量上色']];
+  const paintPal = () => {
+    $('cfgPalRow').hidden = draft.color.mode !== 'group'; $('cfgSingleRow').hidden = draft.color.mode !== 'single';
+  };
+  $('cfgMode').replaceChildren(...MODES.map(([id, t]) => {
+    const lb = el('label', 'opt'), r = el('input'); r.type = 'radio'; r.name = 'cfgMode'; r.value = id; r.checked = draft.color.mode === id;
+    r.addEventListener('change', () => { draft.color.mode = id; paintPal(); });
+    lb.append(r, el('span', '', t)); return lb;
+  }));
+  const PN = { default: '標準', bold: '高對比', soft: '柔和', ocean: '海洋藍綠' };
+  $('cfgPal').replaceChildren(...Object.keys(PALETTES).map(id => {
+    const lb = el('label', 'opt pal'), r = el('input'); r.type = 'radio'; r.name = 'cfgPal'; r.value = id; r.checked = draft.color.palette === id;
+    r.addEventListener('change', () => { draft.color.palette = id; });
+    const sw = el('span', 'sw'); for (const c of PALETTES[id].slice(0, 6)) { const i = el('i'); i.style.background = c; sw.append(i); }
+    lb.append(r, el('span', '', PN[id]), sw); return lb;
+  }));
+  $('cfgSingle').value = draft.color.single;
+  $('cfgSingle').oninput = e => { draft.color.single = e.target.value; };
+  paintPal();
+  $('cfgOk').onclick = () => { cfg = draft; store.set('sp-mapcfg', cfg); applyBase(); closeDlg('cfgDlg'); refresh(); };
+  $('cfgReset').onclick = () => { cfg = JSON.parse(JSON.stringify(CFG_DEFAULT)); store.set('sp-mapcfg', cfg); applyBase(); closeDlg('cfgDlg'); refresh(); toast('已還原預設地圖設定'); };
+  openDlg('cfgDlg');
+});
+$('cfgCancel').addEventListener('click', () => closeDlg('cfgDlg'));
+
+/* ===== 攝影機設定（逐點填寫、Excel 範本與匯入） ===== */
+function urlWarn(u) {
+  u = norm(u); if (!u) return '';
+  if (/^rtsp:/i.test(u)) return 'RTSP 無法在瀏覽器播放，請改用 HLS（.m3u8）';
+  if (!/^https?:\/\//i.test(u)) return '網址需以 https:// 開頭';
+  if (/^http:/i.test(u)) return 'http 網址在此網頁會被瀏覽器擋下，請用 https';
+  return '';
+}
+let camDraft = null, camQuery = '';
+function renderCamRows() {
+  const rows = (points || []).filter(p => !camQuery || [p.name, p.group, camDraft[p.id].name, camDraft[p.id].url].some(s => String(s).toLowerCase().includes(camQuery)));
+  $('camRows').replaceChildren(...(rows.length ? rows.map(p => {
+    const d = camDraft[p.id], tr = el('tr');
+    const n = el('input'); n.className = 'inp sm'; n.value = d.name; n.placeholder = p.name; n.setAttribute('aria-label', `${p.name} 的攝影機名稱`);
+    n.addEventListener('input', () => { d.name = n.value; });
+    const u = el('input'); u.className = 'inp sm mono'; u.type = 'url'; u.value = d.url; u.placeholder = 'https://…/index.m3u8'; u.setAttribute('aria-label', `${p.name} 的串流網址`);
+    const w = el('div', 'warn', urlWarn(d.url));
+    u.addEventListener('input', () => { d.url = u.value; w.textContent = urlWarn(u.value); });
+    const t = el('button', 'btn xs', '試播'); t.type = 'button';
+    t.addEventListener('click', () => { if (!norm(d.url)) { toast('請先填寫串流網址'); return; } openCam({ ...p, cam: { url: d.url, name: d.name } }); });
+    const c1 = el('td', 'k'); c1.append(el('div', '', p.name)); if (p.group) c1.append(el('div', 'pmeta', p.group));
+    const c2 = el('td'); c2.append(n); const c3 = el('td'); c3.append(u, w); const c4 = el('td'); c4.append(t);
+    tr.append(c1, c2, c3, c4); return tr;
+  }) : [(() => { const tr = el('tr'), td = el('td', 's', points && points.length ? '找不到符合的點位' : '請先匯入點位'); td.colSpan = 4; tr.append(td); return tr; })()]));
+  $('camCount').textContent = `已設定 ${Object.values(camDraft).filter(d => norm(d.url)).length} / ${(points || []).length} 個點位`;
+}
+$('camBtn').addEventListener('click', () => {
+  if (!points || !points.length) { toast('請先匯入點位'); return; }
+  camDraft = {}; for (const p of points) camDraft[p.id] = { name: (p.cam && p.cam.name) || '', url: (p.cam && p.cam.url) || '' };
+  camQuery = ''; $('camQ').value = ''; renderCamRows(); openDlg('camDlg');
+});
+$('camQ').addEventListener('input', e => { camQuery = e.target.value.trim().toLowerCase(); renderCamRows(); });
+$('camCancel').addEventListener('click', () => closeDlg('camDlg'));
+$('camOk').addEventListener('click', () => {
+  for (const p of points) { const d = camDraft[p.id]; if (!d) continue; const url = norm(d.url); if (url) p.cam = { url, name: norm(d.name) }; else delete p.cam; }
+  save(); closeDlg('camDlg'); if (camId && !hasCam(points.find(p => p.id === camId) || {})) closeCam(); refresh();
+  toast(`已儲存攝影機設定（${points.filter(hasCam).length} 個點位有串流）`);
+});
+$('camTpl').addEventListener('click', () => {
+  if (!window.XLSX) { toast('試算表元件載入失敗，請重新整理後再試', true); return; }
+  const rows = [['點位名稱', '攝影機名稱', '串流網址（HLS .m3u8）']];
+  for (const p of points || []) rows.push([p.name, (camDraft && camDraft[p.id] ? camDraft[p.id].name : (p.cam && p.cam.name)) || '', (camDraft && camDraft[p.id] ? camDraft[p.id].url : (p.cam && p.cam.url)) || '']);
+  if (rows.length === 1) rows.push(['範例點位（請改成實際點位名稱）', '範例攝影機', 'https://example.com/live/index.m3u8']);
+  const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 28 }, { wch: 18 }, { wch: 60 }];
+  const help = XLSX.utils.aoa_to_sheet([
+    ['填寫說明'], ['1. 「點位名稱」需與地圖上的點位名稱相同（也可填點位的杆號、編號等欄位值），系統依此對應。'],
+    ['2. 「串流網址」請填 https 開頭的 HLS 網址（.m3u8）；瀏覽器無法直接播放 RTSP。'],
+    ['3. 「攝影機名稱」可留空，留空時顯示點位名稱。'], ['4. 串流網址留空的列會略過，不會清除既有設定。'],
+    ['5. 填好後回到「攝影機設定」按「匯入 Excel」，確認後按「儲存」。']]);
+  help['!cols'] = [{ wch: 90 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '攝影機串流'); XLSX.utils.book_append_sheet(wb, help, '說明');
+  XLSX.writeFile(wb, '智慧桿攝影機串流設定範本.xlsx');
+});
+$('camImp').addEventListener('click', () => $('camFile').click());
+$('camFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const buf = await f.arrayBuffer(), ext = (f.name.split('.').pop() || '').toLowerCase();
+    const wb = ext === 'csv' ? XLSX.read(decodeText(buf), { type: 'string', raw: true }) : XLSX.read(buf, { type: 'array' });
+    const sn = wb.SheetNames.find(n => n !== '說明') || wb.SheetNames[0];
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false, blankrows: false });
+    const hi = Math.max(0, rows.findIndex((r, i) => i < 10 && r.some(c => RX.cam.test(keyN(c)))));
+    const head = (rows[hi] || []).map(c => keyN(c));
+    const iUrl = head.findIndex(k => RX.cam.test(k)), iCamName = head.findIndex(k => /攝影機名稱|鏡頭名稱|camera.*name|camname/.test(k));
+    const iName = head.findIndex((k, i) => i !== iCamName && (RX.name.test(k) || RX.code.test(k)));
+    if (iUrl < 0 || iName < 0) { toast('找不到「點位名稱」或「串流網址」欄位，請使用範本格式', true); return; }
+    let ok = 0; const miss = [];
+    for (const r of rows.slice(hi + 1)) {
+      const key = norm(r[iName]), url = norm(r[iUrl]); if (!key || !url) continue;
+      const p = points.find(x => x.name === key) || points.find(x => x.fields.some(fv => norm(fv[1]) === key));
+      if (!p) { miss.push(key); continue; }
+      camDraft[p.id] = { name: iCamName >= 0 ? norm(r[iCamName]) : camDraft[p.id].name, url }; ok++;
+    }
+    renderCamRows();
+    toast(`已帶入 ${ok} 筆串流網址` + (miss.length ? `，${miss.length} 筆找不到對應點位：${miss.slice(0, 5).join('、')}${miss.length > 5 ? '…' : ''}` : '') + '，確認後請按「儲存」', !!miss.length && !ok);
+  } catch (err) { console.error('[Cam] 匯入失敗', err); toast('匯入失敗：檔案無法讀取', true); }
+});
+
 /* ===== 啟動 ===== */
 function start(kind) {
   try { engine = ENGINES[kind]($('map')); }
   catch (e) { console.error('[Map]', e); engine = window.L ? ENGINES.leaflet($('map')) : ENGINES.none(); }
-  $('engine').textContent = '地圖：' + engine.name;
+  applyBase();
   drawMarkers(true);
+  setCamMode(camMode);
 }
 
 async function boot() {
