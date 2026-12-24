@@ -61,7 +61,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#7FD8E6;margin:0;cursor
 .tile .ph svg{width:calc(var(--tw) * .14px);height:calc(var(--tw) * .14px)}
 .tile .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#C8D3DD;background:rgba(0,0,0,.55);font-size:calc(var(--tw) * .04px);text-align:center;padding:8px}
 .tile .msg[hidden]{display:none}
-.tile .no{position:absolute;right:6px;top:4px;font:700 calc(var(--tw) * .05px)/1 var(--mono);color:#2A4560}
+.tile .no{position:absolute;right:6px;top:6px;z-index:3;min-width:1.6em;text-align:center;padding:.18em .4em;border-radius:.35em;font:700 max(16px, calc(var(--tw) * .06px))/1 var(--mono);color:#0B1420;background:rgba(127,216,230,.92);box-shadow:0 1px 4px rgba(0,0,0,.5);pointer-events:none}
+.tile .ph .big{font:700 max(28px, calc(var(--tw) * .16px))/1 var(--mono);color:#5E7387}
 .edit .tile{cursor:grab}
 .edit .tile.sel{box-shadow:inset 0 0 0 4px var(--accent)}
 .edit .tile.over{box-shadow:inset 0 0 0 4px #F2C94C}
@@ -126,6 +127,7 @@ body.play .playbar{display:flex}
         <label class="l" for="gap">間距</label>
         <input class="inp num" id="gap" type="number" min="0" max="20" aria-label="視窗間距（px）"><span class="hint">px</span>
       </div>
+      <label class="row l"><input type="checkbox" id="showNo"> 播放時也顯示視窗編號</label>
     </section>
 
     <section class="card">
@@ -307,7 +309,8 @@ function render() {
       tile.tabIndex = 0; tile.draggable = true;
       tile.setAttribute('aria-label', `第 ${i + 1} 格：${cam ? cam.name : '未指定攝影機'}`);
       const ph = el('div', 'ph');
-      ph.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>';
+      ph.append(el('div', 'big', i + 1));
+      ph.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>');
       ph.append(el('div', '', cam ? cam.name : (t.cam ? '攝影機已移除' : '未指定攝影機')));
       const po = cam && panoFor(t, cam); if (po) ph.append(el('div', '', `360°・${po.mode === 'sphere' ? '球面' : '捲動'}・${po.speed}°/秒`));
       tile.append(ph, el('span', 'no', i + 1));
@@ -318,6 +321,7 @@ function render() {
       const v = el('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.crossOrigin = 'anonymous';
       const msg = el('div', 'msg', '影像載入中…');
       tile.append(v, msg);
+      if (W.showNo) tile.append(el('span', 'no', i + 1));
       players.set(i, { video: v, msg, url: cam.url, tile, panoOpt: panoFor(t, cam) });
     }
     if (cam || mode === 'edit') {
@@ -395,6 +399,7 @@ $('applyGrid').addEventListener('click', () => setGrid(+$('cols').value, +$('row
 for (const id of ['cols', 'rows']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') setGrid(+$('cols').value, +$('rows').value); });
 $('res').value = W.res; $('res').addEventListener('change', e => { W.res = e.target.value; saveW(); render(); });
 $('fit').value = W.fit; $('fit').addEventListener('change', e => { W.fit = e.target.value; saveW(); render(); });
+$('showNo').checked = !!W.showNo; $('showNo').addEventListener('change', e => { W.showNo = e.target.checked; saveW(); render(); });
 $('gap').value = W.gap; $('gap').addEventListener('change', e => { W.gap = Math.max(0, Math.min(20, +e.target.value || 0)); e.target.value = W.gap; saveW(); render(); });
 
 /* ===== 攝影機清單 ===== */
