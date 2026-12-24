@@ -2,7 +2,8 @@
  * 把等距長方投影（equirectangular，寬:高 = 2:1）的 360 度影像還原成可旋轉的環景視角。
  *   mode 'sphere'：WebGL 球面透視投影，畫面不變形
  *   mode 'scroll'：2D 平面環景捲動，較省資源；WebGL 無法使用時自動改用
- * 用法：const pano = Pano360.create(容器, video, { mode, speed, dir, fov });
+ * 自動辨識：detect 'auto'（預設）時，影像寬高比約 2:1 才以 360 度播放，否則維持一般畫面；'force' 一律以 360 度播放。
+ * 用法：const pano = Pano360.create(容器, video, { mode, speed, dir, fov, detect, onDetect(is360) });
  *       pano.set({ speed: 20 });  pano.destroy();
  */
 (function () {
@@ -19,6 +20,7 @@
     ' float lon=atan(d.x,-d.z),lat=asin(clamp(d.y,-1.,1.));',
     ' gl_FragColor=texture2D(t,vec2(fract(lon/(2.*PI)+.5),.5-lat/PI));',
     '}'].join('\n');
+  const looks360 = v => !!(v && v.videoWidth && v.videoHeight && Math.abs(v.videoWidth / v.videoHeight - 2) < 0.08);
   let liveSphere = 0;                 // 瀏覽器同時可用的 WebGL 數量有限（約 16 個）
   const MAX_SPHERE = 12;
 
@@ -42,7 +44,8 @@
   }
 
   function create(box, video, opts) {
-    const o = Object.assign({ mode: 'sphere', speed: 10, dir: 1, fov: 90, pitch: 0, maxWidth: 1600 }, opts || {});
+    const o = Object.assign({ mode: 'sphere', speed: 10, dir: 1, fov: 90, pitch: 0, maxWidth: 1600, detect: 'auto', onDetect: null }, opts || {});
+    let active = null, ready = false;   // active：目前是否以 360 度顯示（null 為尚未判斷）
     let yaw = 0, pitch = o.pitch, fov = o.fov, raf = 0, last = 0, holdUntil = 0, drag = null, dead = false;
     const cv = document.createElement('canvas');
     cv.className = 'pano360';
@@ -50,7 +53,7 @@
     cv.setAttribute('aria-label', '360 度環景影像，可拖曳改變視角');
     cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;background:#000';
     if (video.parentNode === box) box.insertBefore(cv, video.nextSibling); else box.appendChild(cv);   // 疊在影片上、其他浮動資訊之下
-    video.style.opacity = '0';        // 影片仍在播放，只是改由畫布顯示（隱藏 display 會停止解碼）
+    cv.style.display = 'none';        // 判斷出是 360 度影像前，先顯示原始畫面
     let g = null, ctx = null, isSphere = false;
 
     let cvRef = cv;
@@ -84,6 +87,8 @@
       if (!drag && now > holdUntil && !document.hidden) yaw += (o.speed * o.dir) * dt;
       yaw = ((yaw % 360) + 360) % 360;
       if (video.readyState < 2 || !video.videoWidth) return;
+      if (active === null) decide();
+      if (!active) return;
       const [w, h] = size();
       if (isSphere) {
         const { gl } = g;
@@ -118,29 +123,43 @@
       c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
       c.addEventListener('wheel', e => { e.preventDefault(); fov = Math.max(40, Math.min(120, fov + Math.sign(e.deltaY) * 5)); holdUntil = performance.now() + 3000; }, { passive: false });
     }
+    function decide() {
+      if (!video.videoWidth) return;
+      const is = o.detect === 'force' || looks360(video);
+      if (is === active) return;
+      active = is;
+      if (is && !ready) { setup(); ready = true; }
+      cvRef.style.display = is ? 'block' : 'none';
+      video.style.opacity = is ? '0' : '';   // 影片仍在播放，只是改由畫布顯示（隱藏 display 會停止解碼）
+      if (o.onDetect) try { o.onDetect(is); } catch (e) {}
+    }
+    const onResize = () => { if (active !== null) { const was = active; active = null; decide(); if (active === null) active = was; } };
+    video.addEventListener('resize', onResize);   // 串流中途換解析度時重新判斷
     bind(cv);
-    setup();
     raf = requestAnimationFrame(draw);
+    if (video.videoWidth) decide();
 
     return {
       get mode() { return isSphere ? 'sphere' : 'scroll'; },
+      get is360() { return !!active; },
       set(n) {
         const modeChanged = n.mode && n.mode !== o.mode;
         Object.assign(o, n);
         if (n.fov != null) fov = n.fov;
         if (n.pitch != null) pitch = n.pitch;
-        if (modeChanged) {
+        if (n.detect && active !== null) { active = null; decide(); }
+        if (modeChanged && ready) {
           if (isSphere) { liveSphere--; const ext = g && g.gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }
           isSphere = false; g = null; freshCanvas(); setup();
         }
       },
       destroy() {
-        dead = true; cancelAnimationFrame(raf);
+        dead = true; cancelAnimationFrame(raf); video.removeEventListener('resize', onResize);
         if (isSphere) { liveSphere--; const ext = g && g.gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }
         cvRef.remove(); video.style.opacity = '';
       }
     };
   }
 
-  window.Pano360 = { create, MAX_SPHERE };
+  window.Pano360 = { create, looks360, MAX_SPHERE };
 })();

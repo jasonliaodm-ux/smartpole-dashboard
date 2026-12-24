@@ -154,7 +154,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;fo
         <div class="stamp" id="vstamp">--</div>
         <button class="fs" id="fsBtn" type="button" aria-label="全螢幕播放"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg></button>
       </div>
-      <div class="foot"><span id="vstate">串流狀態：連線中</span><span>畫面僅供即時觀看</span></div>
+      <div class="foot"><span id="vstate">串流狀態：連線中</span><span id="v360" hidden></span><span>畫面僅供即時觀看</span></div>
     </section>
 
     <section class="air" aria-label="空氣品質">
@@ -221,7 +221,15 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;fo
       </div>
       <fieldset class="fld" style="border:1px solid var(--line);border-radius:12px;padding:10px 14px 14px;margin:0;gap:10px">
         <legend style="padding:0 6px;font-size:14px;font-weight:700;color:var(--mute)">360 度影像</legend>
-        <label style="display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px"><input type="checkbox" id="fPano" style="width:20px;height:20px;accent-color:#7FD8E6"> 以 360 度環景方式播放（適用 360 度攝影機）</label>
+        <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;align-items:center">
+          <label for="fPano">播放模式</label>
+          <select id="fPano" style="height:44px;background:var(--bg);color:var(--ink);border:1px solid #2A4560;border-radius:8px;padding:0 10px;font-size:15px">
+            <option value="auto">自動辨識（建議）</option>
+            <option value="force">一律以 360 度播放</option>
+            <option value="off">一般播放</option>
+          </select>
+        </div>
+        <span class="hint" id="fPanoNow"></span>
         <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;align-items:center" id="panoOpts">
           <label for="fPanoMode">顯示方式</label>
           <select id="fPanoMode" style="height:44px;background:var(--bg);color:var(--ink);border:1px solid #2A4560;border-radius:8px;padding:0 10px;font-size:15px">
@@ -237,7 +245,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;fo
           <label for="fPanoFov">視角寬度</label>
           <span style="display:flex;align-items:center;gap:10px"><input type="range" id="fPanoFov" min="50" max="120" step="5" style="flex:1;accent-color:#7FD8E6"><output id="fPanoFovV" for="fPanoFov" style="font-family:var(--mono);min-width:72px">90°</output></span>
         </div>
-        <span class="hint">速度設為 0 即停止旋轉。播放時可用滑鼠或手指拖曳改變視角、滾輪縮放，放開 3 秒後恢復自動旋轉。</span>
+        <span class="hint">自動辨識：影像寬高比為 2:1（360 度全景格式）時以環景播放，其他比例自動改為一般播放。速度設為 0 即停止旋轉。播放時可用滑鼠或手指拖曳改變視角、滾輪縮放，放開 3 秒後恢復自動旋轉。</span>
       </fieldset>
     </section>
 
@@ -294,7 +302,8 @@ const fmt = (v, d=1) => (typeof v === 'number' && isFinite(v)) ? v.toFixed(d) : 
 const pad = n => String(n).padStart(2,'0');
 const WK = '日一二三四五六';
 /* 使用者設定（存在本機瀏覽器） */
-const PANO_DEF = () => ({on: true, mode: 'sphere', speed: 10, dir: 1, fov: 90});
+const PANO_DEF = () => ({detect: 'auto', mode: 'sphere', speed: 10, dir: 1, fov: 90});
+const panoOf = src => { const o = {...PANO_DEF(), ...(src.pano || {})}; if (!src.pano || !src.pano.detect) o.detect = src.pano && src.pano.on === false ? 'off' : 'auto'; delete o.on; return o; };
 const DEFAULTS = () => ({hlsUrl: CONFIG.HLS_URL, cameraName: CONFIG.CAMERA_NAME, names: {...CONFIG.DEVICE_NAMES}, pano: PANO_DEF()});
 let S = DEFAULTS();
 try { const v = JSON.parse(localStorage.getItem('sp-settings') || 'null'); if (v && typeof v === 'object') S = {...S, ...v, names: {...S.names, ...(v.names||{})}}; } catch(e) {}
@@ -481,9 +490,12 @@ function vstate(live, txt, overlay){
 vid.addEventListener('playing', () => { vstate(true, '播放中', ''); applyPano(); });
 /* 360 度環景播放 */
 let pano = null;
+let is360 = null;
+const show360 = () => { const t = is360 == null ? '' : is360 ? '畫面：360 度環景' : '畫面：一般'; $('v360').textContent = t; $('v360').hidden = !t; };
 function applyPano(){
-  const o = {...PANO_DEF(), ...(S.pano || {})};
-  if (!o.on || !window.Pano360) { if (pano) { pano.destroy(); pano = null; } return; }
+  const o = panoOf(S);
+  if (o.detect === 'off' || !window.Pano360) { if (pano) { pano.destroy(); pano = null; } is360 = false; show360(); return; }
+  o.onDetect = v => { is360 = v; show360(); };
   if (!pano) pano = Pano360.create($('screen'), vid, o);
   else pano.set(o);
 }
@@ -525,11 +537,12 @@ $('fsBtn').addEventListener('click', () => {
 });
 
 /* 設定頁開關 */
-const panoLbl = () => { $('fPanoSpeedV').textContent = $('fPanoSpeed').value + ' °/秒'; $('fPanoFovV').textContent = $('fPanoFov').value + '°'; $('panoOpts').style.opacity = $('fPano').checked ? '' : '.45'; };
+const panoLbl = () => { $('fPanoSpeedV').textContent = $('fPanoSpeed').value + ' °/秒'; $('fPanoFovV').textContent = $('fPanoFov').value + '°'; $('panoOpts').style.opacity = $('fPano').value === 'off' ? '.45' : '';
+  $('fPanoNow').textContent = is360 == null ? '' : `目前影像${is360 ? '判定為 360 度全景，正以環景方式播放' : '不是 360 度全景格式，以一般方式播放'}${vid.videoWidth ? `（解析度 ${vid.videoWidth} × ${vid.videoHeight}）` : ''}`; };
 for (const id of ['fPanoSpeed', 'fPanoFov', 'fPano']) $(id).addEventListener('input', panoLbl);
 function fill(src){
-  const pv = {...PANO_DEF(), ...(src.pano || {})};
-  $('fPano').checked = pv.on; $('fPanoMode').value = pv.mode; $('fPanoSpeed').value = pv.speed; $('fPanoDir').value = String(pv.dir); $('fPanoFov').value = pv.fov; panoLbl();
+  const pv = panoOf(src);
+  $('fPano').value = pv.detect; $('fPanoMode').value = pv.mode; $('fPanoSpeed').value = pv.speed; $('fPanoDir').value = String(pv.dir); $('fPanoFov').value = pv.fov; panoLbl();
   $('fHls').value = src.hlsUrl; $('fCam').value = src.cameraName;
   $('eHls').classList.remove('show');
 }
@@ -559,7 +572,7 @@ $('setForm').addEventListener('submit', e => {
   $('dlist').querySelectorAll('input[type=text]').forEach(i => { const v = i.value.trim(); if (v) names[i.dataset.id] = v; });
   const urlChanged = url !== S.hlsUrl;
   S = {hlsUrl: url, cameraName: $('fCam').value.trim() || CONFIG.CAMERA_NAME, names,
-       pano: {on: $('fPano').checked, mode: $('fPanoMode').value, speed: +$('fPanoSpeed').value, dir: +$('fPanoDir').value, fov: +$('fPanoFov').value}};
+       pano: {detect: $('fPano').value, mode: $('fPanoMode').value, speed: +$('fPanoSpeed').value, dir: +$('fPanoDir').value, fov: +$('fPanoFov').value}};
   saveS(); applyCam(); tick(); if (!vid.paused) applyPano();
   if (rows.length) renderSelect();
   if (pick && rows.some(r => r.Device === pick)) choose(pick);

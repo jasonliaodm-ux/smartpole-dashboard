@@ -1032,6 +1032,8 @@ function renderLegend() {
 /* ===== 攝影機影像播放 ===== */
 let camId = null, hls = null, pano = null, panoOpt = null;
 const PANO_SPEED = 10;
+const panoMode = v => v === 'force' || v === 'off' ? v : 'auto';   // 舊版的 true／false 一律視為自動辨識
+const PANO_TXT = { auto: '自動', force: '是', off: '否' };
 const vid = $('plVid');
 function camMsg(t) { $('plMsg').textContent = t; $('plMsg').hidden = !t; }
 function closeCam() {
@@ -1053,8 +1055,10 @@ function openCam(p) {
   $('player').hidden = false;
   if (hls) { hls.destroy(); hls = null; }
   if (pano) { pano.destroy(); pano = null; }
-  panoOpt = p.cam.pano ? { mode: 'sphere', speed: p.cam.speed != null && p.cam.speed !== '' ? +p.cam.speed : PANO_SPEED, dir: 1, fov: 90 } : null;
-  vid.controls = !panoOpt;
+  const pm = panoMode(p.cam.pano);
+  panoOpt = pm === 'off' ? null : { detect: pm === 'force' ? 'force' : 'auto', mode: 'sphere', speed: p.cam.speed != null && p.cam.speed !== '' ? +p.cam.speed : PANO_SPEED, dir: 1, fov: 90,
+    onDetect: is => { vid.controls = !is; } };
+  vid.controls = true;
   vid.removeAttribute('src');
   if (/^rtsp:/i.test(url)) { camMsg('瀏覽器無法直接播放 RTSP 串流，請改填 HLS（.m3u8）網址'); renderList(); return; }
   if (location.protocol === 'https:' && /^http:/i.test(url)) { camMsg('此網址是 http，https 網頁中的瀏覽器會擋下，請改用 https 串流網址'); renderList(); return; }
@@ -1146,9 +1150,11 @@ function renderCamRows() {
     u.addEventListener('input', () => { d.url = u.value; w.textContent = urlWarn(u.value); });
     const t = el('button', 'btn xs', '試播'); t.type = 'button';
     t.addEventListener('click', () => { if (!norm(d.url)) { toast('請先填寫串流網址'); return; } openCam({ ...p, cam: { url: d.url, name: d.name, pano: d.pano, speed: d.speed } }); });
-    const pv = el('div', 'panocell'), pc = el('input'); pc.type = 'checkbox'; pc.checked = d.pano; pc.setAttribute('aria-label', `${p.name} 為 360 度攝影機`);
-    const sp = el('input'); sp.type = 'number'; sp.className = 'inp sm mono'; sp.min = 0; sp.max = 60; sp.value = d.speed; sp.disabled = !d.pano; sp.setAttribute('aria-label', `${p.name} 旋轉速度（度／秒）`);
-    pc.addEventListener('change', () => { d.pano = pc.checked; sp.disabled = !pc.checked; });
+    const pv = el('div', 'panocell'), pc = el('select'); pc.className = 'inp sm'; pc.style.width = 'auto'; pc.setAttribute('aria-label', `${p.name} 的 360 度播放`);
+    for (const [v, t] of [['auto', '自動辨識'], ['force', '360 度'], ['off', '一般']]) { const o = el('option', '', t); o.value = v; pc.append(o); }
+    pc.value = d.pano;
+    const sp = el('input'); sp.type = 'number'; sp.className = 'inp sm mono'; sp.min = 0; sp.max = 60; sp.value = d.speed; sp.disabled = d.pano === 'off'; sp.setAttribute('aria-label', `${p.name} 旋轉速度（度／秒）`);
+    pc.addEventListener('change', () => { d.pano = pc.value; sp.disabled = pc.value === 'off'; });
     sp.addEventListener('change', () => { d.speed = Math.max(0, Math.min(60, +sp.value || 0)); sp.value = d.speed; });
     pv.append(pc, sp, el('span', 'hint', '°/秒'));
     const c1 = el('td', 'k'); c1.append(el('div', '', p.name)); if (p.group) c1.append(el('div', 'pmeta', p.group));
@@ -1159,30 +1165,31 @@ function renderCamRows() {
 }
 $('camBtn').addEventListener('click', () => {
   if (!points || !points.length) { toast('請先匯入點位'); return; }
-  camDraft = {}; for (const p of points) camDraft[p.id] = { name: (p.cam && p.cam.name) || '', url: (p.cam && p.cam.url) || '', pano: !!(p.cam && p.cam.pano), speed: p.cam && p.cam.speed != null ? p.cam.speed : PANO_SPEED };
+  camDraft = {}; for (const p of points) camDraft[p.id] = { name: (p.cam && p.cam.name) || '', url: (p.cam && p.cam.url) || '', pano: panoMode(p.cam && p.cam.pano), speed: p.cam && p.cam.speed != null ? p.cam.speed : PANO_SPEED };
   camQuery = ''; $('camQ').value = ''; renderCamRows(); openDlg('camDlg');
 });
 $('camQ').addEventListener('input', e => { camQuery = e.target.value.trim().toLowerCase(); renderCamRows(); });
 $('camCancel').addEventListener('click', () => closeDlg('camDlg'));
 $('camOk').addEventListener('click', () => {
-  for (const p of points) { const d = camDraft[p.id]; if (!d) continue; const url = norm(d.url); if (url) p.cam = { url, name: norm(d.name), pano: !!d.pano, speed: +d.speed || 0 }; else delete p.cam; }
+  for (const p of points) { const d = camDraft[p.id]; if (!d) continue; const url = norm(d.url); if (url) p.cam = { url, name: norm(d.name), pano: panoMode(d.pano), speed: +d.speed || 0 }; else delete p.cam; }
   save(); closeDlg('camDlg'); if (camId && !hasCam(points.find(p => p.id === camId) || {})) closeCam(); refresh();
   toast(`已儲存攝影機設定（${points.filter(hasCam).length} 個點位有串流）`);
 });
 $('camTpl').addEventListener('click', () => {
   if (!window.XLSX) { toast('試算表元件載入失敗，請重新整理後再試', true); return; }
-  const rows = [['點位名稱', '攝影機名稱', '串流網址（HLS .m3u8）', '360度（是／否）', '旋轉速度（度／秒）']];
+  const rows = [['點位名稱', '攝影機名稱', '串流網址（HLS .m3u8）', '360度（自動／是／否）', '旋轉速度（度／秒）']];
   for (const p of points || []) {
-    const d = camDraft && camDraft[p.id] ? camDraft[p.id] : { name: (p.cam && p.cam.name) || '', url: (p.cam && p.cam.url) || '', pano: !!(p.cam && p.cam.pano), speed: p.cam && p.cam.speed != null ? p.cam.speed : PANO_SPEED };
-    rows.push([p.name, d.name || '', d.url || '', d.pano ? '是' : '否', d.speed]);
+    const d = camDraft && camDraft[p.id] ? camDraft[p.id] : { name: (p.cam && p.cam.name) || '', url: (p.cam && p.cam.url) || '', pano: panoMode(p.cam && p.cam.pano), speed: p.cam && p.cam.speed != null ? p.cam.speed : PANO_SPEED };
+    rows.push([p.name, d.name || '', d.url || '', PANO_TXT[panoMode(d.pano)], d.speed]);
   }
-  if (rows.length === 1) rows.push(['範例點位（請改成實際點位名稱）', '範例攝影機', 'https://example.com/live/index.m3u8', '是', 10]);
+  if (rows.length === 1) rows.push(['範例點位（請改成實際點位名稱）', '範例攝影機', 'https://example.com/live/index.m3u8', '自動', 10]);
   const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 28 }, { wch: 18 }, { wch: 60 }, { wch: 16 }, { wch: 18 }];
   const help = XLSX.utils.aoa_to_sheet([
     ['填寫說明'], ['1. 「點位名稱」需與地圖上的點位名稱相同（也可填點位的杆號、編號等欄位值），系統依此對應。'],
     ['2. 「串流網址」請填 https 開頭的 HLS 網址（.m3u8）；瀏覽器無法直接播放 RTSP。'],
     ['3. 「攝影機名稱」可留空，留空時顯示點位名稱。'], ['4. 串流網址留空的列會略過，不會清除既有設定。'],
-    ['6. 「360度」填「是」表示為 360 度攝影機，播放時會以環景方式自動旋轉；「旋轉速度」單位為度／秒，0 為不旋轉（建議 5～20）。'],
+    ['6. 「360度」填「自動」（建議）會依影像比例自動判斷：寬高比 2:1 的 360 度全景以環景方式播放，其他比例一般播放；填「是」一律以 360 度播放，填「否」一律一般播放。'],
+    ['7. 「旋轉速度」單位為度／秒，0 為不旋轉（建議 5～20）。'],
     ['5. 填好後回到「攝影機設定」按「匯入 Excel」，確認後按「儲存」。']]);
   help['!cols'] = [{ wch: 90 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '攝影機串流'); XLSX.utils.book_append_sheet(wb, help, '說明');
@@ -1209,7 +1216,7 @@ $('camFile').addEventListener('change', async e => {
       if (!p) { miss.push(key); continue; }
       const old = camDraft[p.id];
       camDraft[p.id] = { name: iCamName >= 0 ? norm(r[iCamName]) : old.name, url,
-        pano: iPano >= 0 ? YES.test(norm(r[iPano])) : old.pano,
+        pano: iPano >= 0 ? (norm(r[iPano]) === '' || /自動|auto/i.test(norm(r[iPano])) ? 'auto' : YES.test(norm(r[iPano])) ? 'force' : NO.test(norm(r[iPano])) ? 'off' : 'auto') : old.pano,
         speed: iSpeed >= 0 && norm(r[iSpeed]) !== '' && isFinite(+r[iSpeed]) ? Math.max(0, Math.min(60, +r[iSpeed])) : old.speed }; ok++;
     }
     renderCamRows();

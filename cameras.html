@@ -140,7 +140,6 @@ body.play .playbar{display:flex}
         <div class="row" style="margin-top:8px">
           <input class="inp w" id="xName" placeholder="名稱" aria-label="攝影機名稱">
           <input class="inp w" id="xUrl" placeholder="https://…/index.m3u8" aria-label="串流網址" style="font-family:var(--mono);font-size:13px">
-          <label class="row hint"><input type="checkbox" id="xPano"> 360 度</label>
           <button class="btn sm" type="button" id="xAdd">新增</button>
         </div>
       </details>
@@ -170,7 +169,7 @@ body.play .playbar{display:flex}
           <legend>360 度播放</legend>
           <div class="grid2">
             <label class="l" for="pMode">方式</label>
-            <select id="pMode"><option value="auto">依攝影機設定</option><option value="sphere">360 度球面視角</option><option value="scroll">360 度環景捲動</option><option value="off">原始畫面（不轉換）</option></select>
+            <select id="pMode"><option value="auto">依攝影機設定（預設自動辨識）</option><option value="sphere">一律 360 度（球面視角）</option><option value="scroll">一律 360 度（環景捲動）</option><option value="off">一般播放</option></select>
             <label class="l" for="pSpeed">旋轉速度</label>
             <span class="row"><input class="inp num" id="pSpeed" type="number" min="0" max="60" placeholder="預設"><span class="hint">°/秒，留空用攝影機設定，0 為不旋轉</span></span>
           </div>
@@ -239,18 +238,20 @@ function cameras() {
   const list = [];
   const s = store.get('sp-settings', {}) || {};
   const sp = s.pano || {};
-  list.push({ key: 'main', name: s.cameraName || 'BayfunPier', url: s.hlsUrl || 'https://stream-hls.rogy360.live/BayfunPier/index.m3u8', src: '首頁', pano: sp.on !== false, speed: sp.speed != null ? sp.speed : 10 });
-  for (const p of store.get('sp-points', []) || []) if (p.cam && p.cam.url) list.push({ key: 'pt:' + p.name, name: p.cam.name || p.name, url: p.cam.url, src: '點位', pano: !!p.cam.pano, speed: p.cam.speed != null ? p.cam.speed : 10 });
-  for (const x of W.extra) list.push({ key: 'x:' + x.id, name: x.name, url: x.url, src: '手動', id: x.id, pano: !!x.pano, speed: x.speed != null ? x.speed : 10 });
+  const pm = v => v === 'force' || v === 'off' ? v : 'auto';   // 舊版 true／false 視為自動辨識
+  list.push({ key: 'main', name: s.cameraName || 'BayfunPier', url: s.hlsUrl || 'https://stream-hls.rogy360.live/BayfunPier/index.m3u8', src: '首頁', pano: sp.detect ? pm(sp.detect) : (sp.on === false ? 'off' : 'auto'), speed: sp.speed != null ? sp.speed : 10 });
+  for (const p of store.get('sp-points', []) || []) if (p.cam && p.cam.url) list.push({ key: 'pt:' + p.name, name: p.cam.name || p.name, url: p.cam.url, src: '點位', pano: pm(p.cam.pano), speed: p.cam.speed != null ? p.cam.speed : 10 });
+  for (const x of W.extra) list.push({ key: 'x:' + x.id, name: x.name, url: x.url, src: '手動', id: x.id, pano: pm(x.pano), speed: x.speed != null ? x.speed : 10 });
   return list;
 }
 const camOf = key => cameras().find(c => c.key === key);
 function panoFor(t, cam) {
-  const pm = (t.pano || defPano()).mode;
-  const mode = pm === 'auto' ? (cam && cam.pano ? 'sphere' : 'off') : pm;
-  if (mode === 'off') return null;
+  const tm = (t.pano || defPano()).mode, cm = cam ? cam.pano : 'auto';
+  if (tm === 'off' || (tm === 'auto' && cm === 'off')) return null;
+  const detect = tm === 'auto' ? (cm === 'force' ? 'force' : 'auto') : 'force';
+  const mode = tm === 'scroll' ? 'scroll' : 'sphere';
   const sp = t.pano && t.pano.speed !== '' && t.pano.speed != null ? +t.pano.speed : (cam ? cam.speed : 10);
-  return { mode, speed: Math.max(0, Math.min(60, sp || 0)), dir: 1, fov: 90 };
+  return { detect, mode, speed: Math.max(0, Math.min(60, sp || 0)), dir: 1, fov: 90 };
 }
 
 /* ===== 時間格式 ===== */
@@ -312,7 +313,7 @@ function render() {
       ph.append(el('div', 'big', i + 1));
       ph.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>');
       ph.append(el('div', '', cam ? cam.name : (t.cam ? '攝影機已移除' : '未指定攝影機')));
-      const po = cam && panoFor(t, cam); if (po) ph.append(el('div', '', `360°・${po.mode === 'sphere' ? '球面' : '捲動'}・${po.speed}°/秒`));
+      const po = cam && panoFor(t, cam); if (po) ph.append(el('div', '', `${po.detect === 'auto' ? '360° 自動辨識' : '一律 360°'}・${po.mode === 'sphere' ? '球面' : '捲動'}・${po.speed}°/秒`));
       tile.append(ph, el('span', 'no', i + 1));
       tile.addEventListener('click', () => select(i));
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } });
@@ -409,7 +410,7 @@ function renderCams() {
   $('cams').replaceChildren(...(list.length ? list.map(c => {
     const r = el('div', 'cam' + (used.has(c.key) ? ' used' : '')); r.draggable = true; r.tabIndex = 0;
     r.setAttribute('aria-label', `${c.name}，${sel >= 0 ? '按 Enter 放進第 ' + (sel + 1) + ' 格' : '拖進右側視窗'}`);
-    r.append(el('span', 'n', c.name), el('span', 'src', (c.pano ? '360°・' : '') + c.src));
+    r.append(el('span', 'n', c.name), el('span', 'src', (c.pano === 'force' ? '360°・' : c.pano === 'off' ? '一般・' : '') + c.src));
     if (c.id) { const d = el('button', 'btn sm danger', '刪除'); d.type = 'button'; d.addEventListener('click', ev => { ev.stopPropagation(); W.extra = W.extra.filter(x => x.id !== c.id); saveW(); render(); showTileForm(); }); r.append(d); }
     r.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 'cam:' + c.key); e.dataTransfer.effectAllowed = 'copy'; });
     const put = () => { if (sel < 0) { toast('請先點選右側要放置的視窗，或直接拖進視窗'); return; } W.tiles[sel].cam = c.key; saveW(); render(); showTileForm(); };
@@ -421,8 +422,8 @@ function renderCams() {
 $('xAdd').addEventListener('click', () => {
   const name = $('xName').value.trim(), url = $('xUrl').value.trim();
   if (!name || !/^https?:\/\//i.test(url)) { toast('請填寫名稱，以及 https:// 開頭的串流網址'); return; }
-  W.extra.push({ id: Date.now().toString(36), name, url, pano: $('xPano').checked, speed: 10 }); saveW();
-  $('xName').value = ''; $('xUrl').value = ''; $('xPano').checked = false; render(); showTileForm(); toast(`已新增攝影機「${name}」`);
+  W.extra.push({ id: Date.now().toString(36), name, url, pano: 'auto', speed: 10 }); saveW();
+  $('xName').value = ''; $('xUrl').value = ''; render(); showTileForm(); toast(`已新增攝影機「${name}」`);
 });
 $('autoFill').addEventListener('click', () => {
   const n = W.cols * W.rows, list = cameras();
