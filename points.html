@@ -155,6 +155,14 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
   main:fullscreen .mapwrap,main.fsfake .mapwrap{flex:1}
 }
 @media(max-width:600px){header,.tools{padding-left:14px;padding-right:14px}main{padding:0 14px 14px}.banner{margin:0 14px 12px}.mapbtn span{display:none}.legend{bottom:12px;max-width:150px}.player{bottom:auto;top:58px}}
+/* 下拉選單：統一以右側向下箭頭標示「可展開選擇」（取代各瀏覽器原生樣式，iPhone 上也一致） */
+select{-webkit-appearance:none;-moz-appearance:none;appearance:none;padding-right:40px!important;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237FD8E6' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:right 12px center!important;background-size:16px 16px!important}
+select::-ms-expand{display:none}
+select:hover{border-color:#3A6080!important}
+select:disabled{opacity:.5;cursor:not-allowed}
+select option{background:#0B1420;color:#E8EEF4}
 </style>
 </head>
 <body>
