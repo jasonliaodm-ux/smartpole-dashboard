@@ -109,6 +109,11 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
 .drop{position:fixed;inset:0;z-index:900;background:rgba(11,20,32,.85);border:3px dashed var(--accent);display:none;place-items:center;font-size:22px;font-weight:700;color:var(--accent)}
 .drop.show{display:grid}
 .mapbtn.on{background:#F2C94C;color:#13202E}
+.inp.coord{width:130px;height:36px;font:14px var(--mono)}
+.pvbar{position:absolute;left:50%;top:60px;transform:translateX(-50%);z-index:700;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;background:rgba(11,20,32,.92);color:var(--ink);border:1px solid var(--accent);border-radius:12px;padding:8px 10px 8px 16px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.45);max-width:calc(100% - 24px)}
+.pvbar[hidden]{display:none}
+.mapwrap.picking #map{cursor:crosshair}
+.mapwrap.picking .leaflet-container{cursor:crosshair}
 .tags{display:flex;align-items:center;gap:6px;flex:none}
 .camtag{font-size:12px;font-weight:700;color:#13202E;background:#F2C94C;border-radius:999px;padding:2px 8px}
 .camtag.on{background:#F2994A}
@@ -246,6 +251,7 @@ select option{background:#0B1420;color:#E8EEF4}
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg><span id="fsTx">全螢幕</span>
       </button>
     </div>
+    <div class="pvbar" id="pvbar" hidden role="status"><span id="pvTx"></span><button class="btn sm" type="button" id="pvBack">回到設定</button></div>
     <div class="legend" id="legend" hidden></div>
     <div class="player" id="player" hidden role="region" aria-label="攝影機影像">
       <div class="phd">
@@ -265,6 +271,18 @@ select option{background:#0B1420;color:#E8EEF4}
   <div class="dlg" style="width:min(640px,100%)">
     <header><h2 id="cfgTitle">地圖設定</h2><div class="hint">設定只儲存在這台裝置的瀏覽器。</div></header>
     <div class="body">
+      <fieldset class="fs"><legend>進入地圖時的初始畫面</legend>
+        <div class="opts" id="cfgView"></div>
+        <div class="sub2" id="cfgViewPointRow"><label for="cfgViewPoint" class="hint">點位</label><select id="cfgViewPoint" class="inp" style="min-width:220px"></select></div>
+        <div class="sub2" id="cfgViewCustomRow">
+          <label for="cfgLat" class="hint">緯度</label><input class="inp coord" id="cfgLat" inputmode="decimal" autocomplete="off">
+          <label for="cfgLng" class="hint">經度</label><input class="inp coord" id="cfgLng" inputmode="decimal" autocomplete="off">
+          <button class="btn sm" type="button" id="cfgPick">在地圖上點選</button>
+          <button class="btn sm" type="button" id="cfgCur">使用目前地圖畫面</button>
+        </div>
+        <div class="sub2" id="cfgZoomRow"><label for="cfgZoom" class="hint">縮放比例</label><input type="range" id="cfgZoom" min="5" max="20" step="1" style="flex:1;min-width:160px;accent-color:#7FD8E6"><output id="cfgZoomV" for="cfgZoom" class="hint" style="min-width:120px;color:var(--ink)"></output></div>
+        <div class="sub2"><button class="btn sm" type="button" id="cfgPreview">預覽初始畫面</button><span class="hint">地圖會暫時跳到設定的畫面，確認後可回到設定</span></div>
+      </fieldset>
       <fieldset class="fs"><legend>底圖</legend><div class="opts" id="cfgBase"></div></fieldset>
       <fieldset class="fs"><legend>顯示物件</legend><div class="opts" id="cfgObj"></div></fieldset>
       <fieldset class="fs"><legend>點位色系</legend>
@@ -634,8 +652,10 @@ const PALETTES = {
 };
 const COUNT_COLORS = ['#9AA8B5', '#90CAF9', '#42A5F5', '#1565C0', '#0D2F6E'];   // 0、1-2、3-4、5-6、7 以上
 const COUNT_LABELS = ['無設備', '1–2 項', '3–4 項', '5–6 項', '7 項以上'];
-const CFG_DEFAULT = { base: 'osm', gbase: 'roadmap', obj: { markers: true, labels: true, camBadge: true, legend: true, camOnly: false }, color: { mode: 'single', palette: 'default', single: '#1E88E5' } };
-let cfg = (() => { const c = store.get('sp-mapcfg', {}); return { ...CFG_DEFAULT, ...c, obj: { ...CFG_DEFAULT.obj, ...(c.obj || {}) }, color: { ...CFG_DEFAULT.color, ...(c.color || {}) } }; })();
+const CFG_DEFAULT = { base: 'osm', gbase: 'roadmap', obj: { markers: true, labels: true, camBadge: true, legend: true, camOnly: false }, color: { mode: 'single', palette: 'default', single: '#1E88E5' },
+  view: { mode: 'first', point: '', lat: CONFIG.CENTER.lat, lng: CONFIG.CENTER.lng, zoom: 17 } };
+let cfg = (() => { const c = store.get('sp-mapcfg', {}); return { ...CFG_DEFAULT, ...c, obj: { ...CFG_DEFAULT.obj, ...(c.obj || {}) }, color: { ...CFG_DEFAULT.color, ...(c.color || {}) }, view: { ...CFG_DEFAULT.view, ...(c.view || {}) } }; })();
+let picking = null;   // 在地圖上點選中心點時的回呼
 let camMode = store.get('sp-cam-mode', false);
 
 const groupsList = () => { const g = []; for (const p of points || []) { const k = p.group || '未分類'; if (!g.includes(k)) g.push(k); } return g; };
@@ -702,6 +722,9 @@ const ENGINES = {
       close() { info.close(); },
       fit(list) { if (!list.length) return; if (list.length === 1) { map.setCenter(list[0]); map.setZoom(17); return; } const b = new google.maps.LatLngBounds(); list.forEach(p => b.extend(p)); map.fitBounds(b, 40); },
       pan(p) { map.panTo(p); if (map.getZoom() < 16) map.setZoom(16); },
+      getView() { const c = map.getCenter(); return { lat: c.lat(), lng: c.lng(), zoom: map.getZoom() }; },
+      setView(lat, lng, zoom) { map.setCenter({ lat, lng }); map.setZoom(zoom); },
+      pick(cb) { const h = google.maps.event.addListenerOnce(map, 'click', e => cb({ lat: e.latLng.lat(), lng: e.latLng.lng() })); return () => google.maps.event.removeListener(h); },
       resize() {},
       setBase(id) { if (id === 'gdark') { map.setMapTypeId('roadmap'); map.setOptions({ styles: GOOGLE_DARK }); } else { map.setOptions({ styles: null }); map.setMapTypeId(id); } }
     };
@@ -726,6 +749,9 @@ const ENGINES = {
       close() { map.closePopup(pop); },
       fit(list) { if (!list.length) return; if (list.length === 1) { map.setView([list[0].lat, list[0].lng], 17); return; } map.fitBounds(L.latLngBounds(list.map(p => [p.lat, p.lng])), { padding: [40, 40] }); },
       pan(p) { map.setView([p.lat, p.lng], Math.max(map.getZoom(), 16)); },
+      getView() { const c = map.getCenter(); return { lat: c.lat, lng: c.lng, zoom: map.getZoom() }; },
+      setView(lat, lng, zoom) { map.setView([lat, lng], zoom); },
+      pick(cb) { const h = e => cb({ lat: e.latlng.lat, lng: e.latlng.lng }); map.once('click', h); return () => map.off('click', h); },
       resize() { map.invalidateSize(); },
       setBase(id) {
         const b = BASES.leaflet.find(x => x[0] === id) || BASES.leaflet[0];
@@ -736,7 +762,8 @@ const ENGINES = {
     };
   },
   none() {
-    return { kind: 'none', name: '地圖無法載入', add() { return {}; }, remove() {}, show() {}, paint() {}, label() {}, open() {}, close() {}, fit() {}, pan() {}, resize() {}, setBase() {} };
+    return { kind: 'none', name: '地圖無法載入', add() { return {}; }, remove() {}, show() {}, paint() {}, label() {}, open() {}, close() {}, fit() {}, pan() {}, resize() {}, setBase() {},
+      getView() { return { ...CONFIG.CENTER, zoom: CONFIG.ZOOM }; }, setView() {}, pick() { return () => {}; } };
   }
 };
 const applyBase = () => { engine.setBase(engine.kind === 'google' ? cfg.gbase : cfg.base); $('engine').textContent = '底圖：' + (engine.kind === 'google' ? 'Google ' + ((BASES.google.find(b => b[0] === cfg.gbase) || [])[1] || '') : engine.name); };
@@ -770,6 +797,7 @@ function refresh() {
 
 /* 點擊點位：攝影機模式時播放影像；一般模式顯示／隱藏掛載設備 */
 function onPointClick(id, pan) {
+  if (picking) return;
   const p = points.find(x => x.id === id); if (!p) return;
   if (camMode) {
     if (pan) engine.pan(p);
@@ -956,6 +984,7 @@ $('showCancel').addEventListener('click', () => closeDlg('showDlg'));
 
 /* ===== 工具列 ===== */
 window.__spImport = importFile;   // 供測試使用
+window.__spView = () => engine && engine.getView();   // 供測試使用
 $('importBtn').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', e => { importFile(e.target.files[0]); e.target.value = ''; });
 let dragN = 0;
@@ -1099,8 +1128,69 @@ function setCamMode(on) {
 $('camModeBtn').addEventListener('click', () => setCamMode(!camMode));
 
 /* ===== 地圖設定對話框 ===== */
-$('cfgBtn').addEventListener('click', () => {
-  const draft = JSON.parse(JSON.stringify(cfg));
+/* 初始畫面：第一支杆／指定點位／全部點位／自訂中心點 */
+const ZOOM_NAME = z => z <= 8 ? '縣市' : z <= 11 ? '行政區' : z <= 14 ? '鄉鎮、里' : z <= 16 ? '街廓' : z <= 18 ? '街道、杆位' : '近距離';
+function viewTarget(v) {
+  const list = points || [], vis = list.filter(visible);
+  if (v.mode === 'custom') return { lat: +v.lat, lng: +v.lng };
+  if (v.mode === 'point') { const p = list.find(x => x.name === v.point); if (p) return p; }
+  if (v.mode === 'fit') return null;
+  return vis[0] || list[0] || { ...CONFIG.CENTER };
+}
+function applyView(v) {
+  if (v.mode === 'fit' && (points || []).some(visible)) { engine.fit(points.filter(visible)); return; }
+  const t = viewTarget(v) || CONFIG.CENTER;
+  if (!isFinite(t.lat) || !isFinite(t.lng)) { engine.setView(CONFIG.CENTER.lat, CONFIG.CENTER.lng, CONFIG.ZOOM); return; }
+  engine.setView(t.lat, t.lng, (points && points.length) || v.mode === 'custom' ? v.zoom : CONFIG.ZOOM);
+}
+function pvBar(text, onBack) {
+  $('pvTx').textContent = text; $('pvbar').hidden = false;
+  $('pvBack').onclick = () => { $('pvbar').hidden = true; onBack(); };
+}
+
+$('cfgBtn').addEventListener('click', () => openCfg(JSON.parse(JSON.stringify(cfg))));
+function openCfg(draft) {
+  // 初始畫面
+  const V = draft.view, VMODES = [['first', '第一支杆'], ['point', '指定點位'], ['fit', '顯示全部點位'], ['custom', '自訂中心點']];
+  const showV = () => {
+    $('cfgViewPointRow').hidden = V.mode !== 'point'; $('cfgViewCustomRow').hidden = V.mode !== 'custom'; $('cfgZoomRow').hidden = V.mode === 'fit';
+  };
+  $('cfgView').replaceChildren(...VMODES.map(([id, t]) => {
+    const lb = el('label', 'opt'), r = el('input'); r.type = 'radio'; r.name = 'cfgView'; r.value = id; r.checked = V.mode === id;
+    r.addEventListener('change', () => { V.mode = id; showV(); });
+    lb.append(r, el('span', '', t)); return lb;
+  }));
+  const ps = $('cfgViewPoint');
+  ps.replaceChildren(...((points || []).length ? points.map(p => { const o = el('option', '', p.name); o.value = p.name; return o; }) : [(() => { const o = el('option', '', '（尚未匯入點位）'); o.value = ''; return o; })()]));
+  if (!points || !points.some(p => p.name === V.point)) V.point = points && points[0] ? points[0].name : '';
+  ps.value = V.point; ps.onchange = () => { V.point = ps.value; };
+  const setLL = (lat, lng) => { V.lat = +(+lat).toFixed(6); V.lng = +(+lng).toFixed(6); $('cfgLat').value = V.lat; $('cfgLng').value = V.lng; };
+  setLL(V.lat, V.lng);
+  $('cfgLat').onchange = () => { const n = parseFloat($('cfgLat').value); if (isFinite(n) && Math.abs(n) <= 90) V.lat = n; else $('cfgLat').value = V.lat; };
+  $('cfgLng').onchange = () => { const n = parseFloat($('cfgLng').value); if (isFinite(n) && Math.abs(n) <= 180) V.lng = n; else $('cfgLng').value = V.lng; };
+  const zl = () => { $('cfgZoomV').textContent = `${V.zoom} 級（${ZOOM_NAME(V.zoom)}）`; };
+  $('cfgZoom').value = V.zoom; zl(); $('cfgZoom').oninput = () => { V.zoom = +$('cfgZoom').value; zl(); };
+  $('cfgCur').onclick = () => { const g = engine.getView(); setLL(g.lat, g.lng); V.zoom = Math.round(g.zoom); $('cfgZoom').value = V.zoom; zl(); toast('已帶入目前地圖的中心點與縮放比例'); };
+  $('cfgPick').onclick = () => {
+    closeDlg('cfgDlg'); $('main').querySelector('.mapwrap').classList.add('picking');
+    const done = ll => {
+      picking = null; $('main').querySelector('.mapwrap').classList.remove('picking'); $('pvbar').hidden = true;
+      if (ll) { V.mode = 'custom'; setLL(ll.lat, ll.lng); V.zoom = Math.round(engine.getView().zoom); toast(`已選取中心點 ${V.lat}, ${V.lng}`); }
+      openCfg(draft);
+    };
+    const cancel = engine.pick(ll => setTimeout(() => done(ll), 0));
+    picking = cancel;
+    pvBar('請在地圖上點選初始畫面的中心點（可先縮放到想要的比例）', () => { cancel(); done(null); });
+    $('pvBack').textContent = '取消點選';
+  };
+  $('cfgPreview').onclick = () => {
+    const before = engine.getView();
+    closeDlg('cfgDlg'); applyView(V);
+    const t = V.mode === 'first' ? '第一支杆' : V.mode === 'point' ? `點位「${V.point}」` : V.mode === 'fit' ? '全部點位' : `自訂中心點（${V.lat}, ${V.lng}）`;
+    pvBar(`預覽初始畫面：${t}${V.mode === 'fit' ? '' : `，縮放 ${V.zoom} 級`}`, () => { engine.setView(before.lat, before.lng, before.zoom); openCfg(draft); });
+    $('pvBack').textContent = '回到設定';
+  };
+  showV();
   const bases = engine.kind === 'google' ? BASES.google : BASES.leaflet, cur = engine.kind === 'google' ? draft.gbase : draft.base;
   $('cfgBase').replaceChildren(...bases.map(([id, name]) => {
     const lb = el('label', 'opt'), r = el('input'); r.type = 'radio'; r.name = 'cfgBase'; r.value = id; r.checked = id === cur;
@@ -1135,7 +1225,7 @@ $('cfgBtn').addEventListener('click', () => {
   $('cfgOk').onclick = () => { cfg = draft; store.set('sp-mapcfg', cfg); applyBase(); closeDlg('cfgDlg'); refresh(); };
   $('cfgReset').onclick = () => { cfg = JSON.parse(JSON.stringify(CFG_DEFAULT)); store.set('sp-mapcfg', cfg); applyBase(); closeDlg('cfgDlg'); refresh(); toast('已還原預設地圖設定'); };
   openDlg('cfgDlg');
-});
+}
 $('cfgCancel').addEventListener('click', () => closeDlg('cfgDlg'));
 
 /* ===== 攝影機設定（逐點填寫、Excel 範本與匯入） ===== */
@@ -1237,7 +1327,8 @@ function start(kind) {
   try { engine = ENGINES[kind]($('map')); }
   catch (e) { console.error('[Map]', e); engine = window.L ? ENGINES.leaflet($('map')) : ENGINES.none(); }
   applyBase();
-  drawMarkers(true);
+  drawMarkers(false);
+  applyView(cfg.view);
   setCamMode(camMode);
 }
 
