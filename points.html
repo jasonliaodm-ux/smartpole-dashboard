@@ -144,6 +144,8 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
 .inp.sm{height:36px;font-size:14px;width:100%}
 .inp.mono{font-family:var(--mono);font-size:13px}
 .cols .warn{font-size:12px;color:#F7DA7A;margin-top:2px}
+.panocell{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.panocell .inp.sm{width:64px}
 .cols .warn:empty{display:none}
 @media(max-width:860px){
   main{flex-direction:column}
@@ -244,7 +246,7 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
         <button class="pbtn" type="button" id="plFs" aria-label="全螢幕播放"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg></button>
         <button class="pbtn" type="button" id="plClose" aria-label="關閉影像"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-      <div class="pbox" id="plBox"><video id="plVid" muted autoplay playsinline controls></video><div class="pmsg" id="plMsg" hidden></div></div>
+      <div class="pbox" id="plBox"><video id="plVid" muted autoplay playsinline controls crossorigin="anonymous"></video><div class="pmsg" id="plMsg" hidden></div></div>
     </div>
     <div class="engine" id="engine">地圖載入中…</div>
   </div>
@@ -282,7 +284,7 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
     </header>
     <div class="body">
       <table class="cols">
-        <thead><tr><th>點位</th><th>攝影機名稱</th><th>串流網址</th><th></th></tr></thead>
+        <thead><tr><th>點位</th><th>攝影機名稱</th><th>串流網址</th><th>360 度／旋轉速度</th><th></th></tr></thead>
         <tbody id="camRows"></tbody>
       </table>
     </div>
@@ -341,6 +343,7 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
 <div class="drop" id="drop">放開以匯入點位檔案</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script src="pano360.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -1027,12 +1030,14 @@ function renderLegend() {
 }
 
 /* ===== 攝影機影像播放 ===== */
-let camId = null, hls = null;
+let camId = null, hls = null, pano = null, panoOpt = null;
+const PANO_SPEED = 10;
 const vid = $('plVid');
 function camMsg(t) { $('plMsg').textContent = t; $('plMsg').hidden = !t; }
 function closeCam() {
   const id = camId; camId = null;
   if (hls) { hls.destroy(); hls = null; }
+  if (pano) { pano.destroy(); pano = null; }
   vid.pause(); vid.removeAttribute('src'); vid.load();
   $('player').hidden = true;
   if (id) repaint(id);
@@ -1047,6 +1052,9 @@ function openCam(p) {
   $('plSub').textContent = p.cam.name ? p.name : '';
   $('player').hidden = false;
   if (hls) { hls.destroy(); hls = null; }
+  if (pano) { pano.destroy(); pano = null; }
+  panoOpt = p.cam.pano ? { mode: 'sphere', speed: p.cam.speed != null && p.cam.speed !== '' ? +p.cam.speed : PANO_SPEED, dir: 1, fov: 90 } : null;
+  vid.controls = !panoOpt;
   vid.removeAttribute('src');
   if (/^rtsp:/i.test(url)) { camMsg('瀏覽器無法直接播放 RTSP 串流，請改填 HLS（.m3u8）網址'); renderList(); return; }
   if (location.protocol === 'https:' && /^http:/i.test(url)) { camMsg('此網址是 http，https 網頁中的瀏覽器會擋下，請改用 https 串流網址'); renderList(); return; }
@@ -1061,7 +1069,7 @@ function openCam(p) {
   } else { vid.src = url; vid.play().catch(() => {}); }
   renderList();
 }
-vid.addEventListener('playing', () => camMsg(''));
+vid.addEventListener('playing', () => { camMsg(''); if (panoOpt && !pano && window.Pano360) pano = Pano360.create($('plBox'), vid, panoOpt); });
 vid.addEventListener('error', () => { if (camId && !hls) camMsg('影像無法播放：可能是網址錯誤或串流離線'); });
 $('plClose').addEventListener('click', closeCam);
 $('plFs').addEventListener('click', () => {
@@ -1137,35 +1145,44 @@ function renderCamRows() {
     const w = el('div', 'warn', urlWarn(d.url));
     u.addEventListener('input', () => { d.url = u.value; w.textContent = urlWarn(u.value); });
     const t = el('button', 'btn xs', '試播'); t.type = 'button';
-    t.addEventListener('click', () => { if (!norm(d.url)) { toast('請先填寫串流網址'); return; } openCam({ ...p, cam: { url: d.url, name: d.name } }); });
+    t.addEventListener('click', () => { if (!norm(d.url)) { toast('請先填寫串流網址'); return; } openCam({ ...p, cam: { url: d.url, name: d.name, pano: d.pano, speed: d.speed } }); });
+    const pv = el('div', 'panocell'), pc = el('input'); pc.type = 'checkbox'; pc.checked = d.pano; pc.setAttribute('aria-label', `${p.name} 為 360 度攝影機`);
+    const sp = el('input'); sp.type = 'number'; sp.className = 'inp sm mono'; sp.min = 0; sp.max = 60; sp.value = d.speed; sp.disabled = !d.pano; sp.setAttribute('aria-label', `${p.name} 旋轉速度（度／秒）`);
+    pc.addEventListener('change', () => { d.pano = pc.checked; sp.disabled = !pc.checked; });
+    sp.addEventListener('change', () => { d.speed = Math.max(0, Math.min(60, +sp.value || 0)); sp.value = d.speed; });
+    pv.append(pc, sp, el('span', 'hint', '°/秒'));
     const c1 = el('td', 'k'); c1.append(el('div', '', p.name)); if (p.group) c1.append(el('div', 'pmeta', p.group));
-    const c2 = el('td'); c2.append(n); const c3 = el('td'); c3.append(u, w); const c4 = el('td'); c4.append(t);
-    tr.append(c1, c2, c3, c4); return tr;
-  }) : [(() => { const tr = el('tr'), td = el('td', 's', points && points.length ? '找不到符合的點位' : '請先匯入點位'); td.colSpan = 4; tr.append(td); return tr; })()]));
+    const c2 = el('td'); c2.append(n); const c3 = el('td'); c3.append(u, w); const c5 = el('td'); c5.append(pv); const c4 = el('td'); c4.append(t);
+    tr.append(c1, c2, c3, c5, c4); return tr;
+  }) : [(() => { const tr = el('tr'), td = el('td', 's', points && points.length ? '找不到符合的點位' : '請先匯入點位'); td.colSpan = 5; tr.append(td); return tr; })()]));
   $('camCount').textContent = `已設定 ${Object.values(camDraft).filter(d => norm(d.url)).length} / ${(points || []).length} 個點位`;
 }
 $('camBtn').addEventListener('click', () => {
   if (!points || !points.length) { toast('請先匯入點位'); return; }
-  camDraft = {}; for (const p of points) camDraft[p.id] = { name: (p.cam && p.cam.name) || '', url: (p.cam && p.cam.url) || '' };
+  camDraft = {}; for (const p of points) camDraft[p.id] = { name: (p.cam && p.cam.name) || '', url: (p.cam && p.cam.url) || '', pano: !!(p.cam && p.cam.pano), speed: p.cam && p.cam.speed != null ? p.cam.speed : PANO_SPEED };
   camQuery = ''; $('camQ').value = ''; renderCamRows(); openDlg('camDlg');
 });
 $('camQ').addEventListener('input', e => { camQuery = e.target.value.trim().toLowerCase(); renderCamRows(); });
 $('camCancel').addEventListener('click', () => closeDlg('camDlg'));
 $('camOk').addEventListener('click', () => {
-  for (const p of points) { const d = camDraft[p.id]; if (!d) continue; const url = norm(d.url); if (url) p.cam = { url, name: norm(d.name) }; else delete p.cam; }
+  for (const p of points) { const d = camDraft[p.id]; if (!d) continue; const url = norm(d.url); if (url) p.cam = { url, name: norm(d.name), pano: !!d.pano, speed: +d.speed || 0 }; else delete p.cam; }
   save(); closeDlg('camDlg'); if (camId && !hasCam(points.find(p => p.id === camId) || {})) closeCam(); refresh();
   toast(`已儲存攝影機設定（${points.filter(hasCam).length} 個點位有串流）`);
 });
 $('camTpl').addEventListener('click', () => {
   if (!window.XLSX) { toast('試算表元件載入失敗，請重新整理後再試', true); return; }
-  const rows = [['點位名稱', '攝影機名稱', '串流網址（HLS .m3u8）']];
-  for (const p of points || []) rows.push([p.name, (camDraft && camDraft[p.id] ? camDraft[p.id].name : (p.cam && p.cam.name)) || '', (camDraft && camDraft[p.id] ? camDraft[p.id].url : (p.cam && p.cam.url)) || '']);
-  if (rows.length === 1) rows.push(['範例點位（請改成實際點位名稱）', '範例攝影機', 'https://example.com/live/index.m3u8']);
-  const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 28 }, { wch: 18 }, { wch: 60 }];
+  const rows = [['點位名稱', '攝影機名稱', '串流網址（HLS .m3u8）', '360度（是／否）', '旋轉速度（度／秒）']];
+  for (const p of points || []) {
+    const d = camDraft && camDraft[p.id] ? camDraft[p.id] : { name: (p.cam && p.cam.name) || '', url: (p.cam && p.cam.url) || '', pano: !!(p.cam && p.cam.pano), speed: p.cam && p.cam.speed != null ? p.cam.speed : PANO_SPEED };
+    rows.push([p.name, d.name || '', d.url || '', d.pano ? '是' : '否', d.speed]);
+  }
+  if (rows.length === 1) rows.push(['範例點位（請改成實際點位名稱）', '範例攝影機', 'https://example.com/live/index.m3u8', '是', 10]);
+  const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 28 }, { wch: 18 }, { wch: 60 }, { wch: 16 }, { wch: 18 }];
   const help = XLSX.utils.aoa_to_sheet([
     ['填寫說明'], ['1. 「點位名稱」需與地圖上的點位名稱相同（也可填點位的杆號、編號等欄位值），系統依此對應。'],
     ['2. 「串流網址」請填 https 開頭的 HLS 網址（.m3u8）；瀏覽器無法直接播放 RTSP。'],
     ['3. 「攝影機名稱」可留空，留空時顯示點位名稱。'], ['4. 串流網址留空的列會略過，不會清除既有設定。'],
+    ['6. 「360度」填「是」表示為 360 度攝影機，播放時會以環景方式自動旋轉；「旋轉速度」單位為度／秒，0 為不旋轉（建議 5～20）。'],
     ['5. 填好後回到「攝影機設定」按「匯入 Excel」，確認後按「儲存」。']]);
   help['!cols'] = [{ wch: 90 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '攝影機串流'); XLSX.utils.book_append_sheet(wb, help, '說明');
@@ -1183,13 +1200,17 @@ $('camFile').addEventListener('change', async e => {
     const head = (rows[hi] || []).map(c => keyN(c));
     const iUrl = head.findIndex(k => RX.cam.test(k)), iCamName = head.findIndex(k => /攝影機名稱|鏡頭名稱|camera.*name|camname/.test(k));
     const iName = head.findIndex((k, i) => i !== iCamName && (RX.name.test(k) || RX.code.test(k)));
+    const iPano = head.findIndex(k => /360|環景|全景|pano/.test(k) && !/速度/.test(k)), iSpeed = head.findIndex(k => /旋轉速度|速度|speed/.test(k));
     if (iUrl < 0 || iName < 0) { toast('找不到「點位名稱」或「串流網址」欄位，請使用範本格式', true); return; }
     let ok = 0; const miss = [];
     for (const r of rows.slice(hi + 1)) {
       const key = norm(r[iName]), url = norm(r[iUrl]); if (!key || !url) continue;
       const p = points.find(x => x.name === key) || points.find(x => x.fields.some(fv => norm(fv[1]) === key));
       if (!p) { miss.push(key); continue; }
-      camDraft[p.id] = { name: iCamName >= 0 ? norm(r[iCamName]) : camDraft[p.id].name, url }; ok++;
+      const old = camDraft[p.id];
+      camDraft[p.id] = { name: iCamName >= 0 ? norm(r[iCamName]) : old.name, url,
+        pano: iPano >= 0 ? YES.test(norm(r[iPano])) : old.pano,
+        speed: iSpeed >= 0 && norm(r[iSpeed]) !== '' && isFinite(+r[iSpeed]) ? Math.max(0, Math.min(60, +r[iSpeed])) : old.speed }; ok++;
     }
     renderCamRows();
     toast(`已帶入 ${ok} 筆串流網址` + (miss.length ? `，${miss.length} 筆找不到對應點位：${miss.slice(0, 5).join('、')}${miss.length > 5 ? '…' : ''}` : '') + '，確認後請按「儲存」', !!miss.length && !ok);

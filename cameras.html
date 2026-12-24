@@ -138,6 +138,7 @@ body.play .playbar{display:flex}
         <div class="row" style="margin-top:8px">
           <input class="inp w" id="xName" placeholder="名稱" aria-label="攝影機名稱">
           <input class="inp w" id="xUrl" placeholder="https://…/index.m3u8" aria-label="串流網址" style="font-family:var(--mono);font-size:13px">
+          <label class="row hint"><input type="checkbox" id="xPano"> 360 度</label>
           <button class="btn sm" type="button" id="xAdd">新增</button>
         </div>
       </details>
@@ -163,7 +164,16 @@ body.play .playbar{display:flex}
           <div class="hint" id="oFmtHint" hidden>可用代碼：YYYY 西元年、YYY 民國年、MM 月、DD 日、HH 時、mm 分、ss 秒、ddd 星期</div>
           <div class="grid2" id="oTimeStyle"></div>
         </fieldset>
-        <div class="row"><button class="btn sm" type="button" id="applyAll">套用文字與時間樣式到所有視窗</button></div>
+        <fieldset>
+          <legend>360 度播放</legend>
+          <div class="grid2">
+            <label class="l" for="pMode">方式</label>
+            <select id="pMode"><option value="auto">依攝影機設定</option><option value="sphere">360 度球面視角</option><option value="scroll">360 度環景捲動</option><option value="off">原始畫面（不轉換）</option></select>
+            <label class="l" for="pSpeed">旋轉速度</label>
+            <span class="row"><input class="inp num" id="pSpeed" type="number" min="0" max="60" placeholder="預設"><span class="hint">°/秒，留空用攝影機設定，0 為不旋轉</span></span>
+          </div>
+        </fieldset>
+        <div class="row"><button class="btn sm" type="button" id="applyAll">套用文字、時間與 360 度設定到所有視窗</button></div>
       </div>
     </section>
   </aside>
@@ -186,6 +196,7 @@ body.play .playbar{display:flex}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script src="pano360.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -211,25 +222,34 @@ const POS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 const POS_NAME = { tl: '左上', tc: '中上', tr: '右上', ml: '左中', mc: '置中', mr: '右中', bl: '左下', bc: '中下', br: '右下' };
 const defTitle = () => ({ show: true, text: '', color: '#FFFFFF', size: 24, font: FONTS[0][0], pos: 'tl', bg: true });
 const defTime = () => ({ show: true, fmt: 'YYYY-MM-DD HH:mm:ss', color: '#FFFFFF', size: 18, font: FONTS[3][0], pos: 'br', bg: true });
-const defTile = () => ({ cam: '', title: defTitle(), time: defTime() });
+const defPano = () => ({ mode: 'auto', speed: '' });
+const defTile = () => ({ cam: '', title: defTitle(), time: defTime(), pano: defPano() });
 
 /* ===== 設定狀態 ===== */
 let W = store.get('sp-wall', null) || { cols: 3, rows: 3, res: 'auto', fit: 'cover', gap: 4, tiles: [], extra: [] };
 W.tiles = W.tiles || []; W.extra = W.extra || [];
 const saveW = () => store.set('sp-wall', W);
-function resizeTiles() { const n = W.cols * W.rows; while (W.tiles.length < n) W.tiles.push(defTile()); }  // 縮小版面時保留多出的設定，放大時再出現
+function resizeTiles() { const n = W.cols * W.rows; while (W.tiles.length < n) W.tiles.push(defTile()); for (const t of W.tiles) if (!t.pano) t.pano = defPano(); }  // 縮小版面時保留多出的設定，放大時再出現
 resizeTiles();
 
 /* 攝影機來源：點位地圖的攝影機設定、首頁主鏡頭、手動新增 */
 function cameras() {
   const list = [];
   const s = store.get('sp-settings', {}) || {};
-  list.push({ key: 'main', name: s.cameraName || 'BayfunPier', url: s.hlsUrl || 'https://stream-hls.rogy360.live/BayfunPier/index.m3u8', src: '首頁' });
-  for (const p of store.get('sp-points', []) || []) if (p.cam && p.cam.url) list.push({ key: 'pt:' + p.name, name: p.cam.name || p.name, url: p.cam.url, src: '點位' });
-  for (const x of W.extra) list.push({ key: 'x:' + x.id, name: x.name, url: x.url, src: '手動', id: x.id });
+  const sp = s.pano || {};
+  list.push({ key: 'main', name: s.cameraName || 'BayfunPier', url: s.hlsUrl || 'https://stream-hls.rogy360.live/BayfunPier/index.m3u8', src: '首頁', pano: sp.on !== false, speed: sp.speed != null ? sp.speed : 10 });
+  for (const p of store.get('sp-points', []) || []) if (p.cam && p.cam.url) list.push({ key: 'pt:' + p.name, name: p.cam.name || p.name, url: p.cam.url, src: '點位', pano: !!p.cam.pano, speed: p.cam.speed != null ? p.cam.speed : 10 });
+  for (const x of W.extra) list.push({ key: 'x:' + x.id, name: x.name, url: x.url, src: '手動', id: x.id, pano: !!x.pano, speed: x.speed != null ? x.speed : 10 });
   return list;
 }
 const camOf = key => cameras().find(c => c.key === key);
+function panoFor(t, cam) {
+  const pm = (t.pano || defPano()).mode;
+  const mode = pm === 'auto' ? (cam && cam.pano ? 'sphere' : 'off') : pm;
+  if (mode === 'off') return null;
+  const sp = t.pano && t.pano.speed !== '' && t.pano.speed != null ? +t.pano.speed : (cam ? cam.speed : 10);
+  return { mode, speed: Math.max(0, Math.min(60, sp || 0)), dir: 1, fov: 90 };
+}
 
 /* ===== 時間格式 ===== */
 const WK = '日一二三四五六', pad = n => String(n).padStart(2, '0');
@@ -289,15 +309,16 @@ function render() {
       const ph = el('div', 'ph');
       ph.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>';
       ph.append(el('div', '', cam ? cam.name : (t.cam ? '攝影機已移除' : '未指定攝影機')));
+      const po = cam && panoFor(t, cam); if (po) ph.append(el('div', '', `360°・${po.mode === 'sphere' ? '球面' : '捲動'}・${po.speed}°/秒`));
       tile.append(ph, el('span', 'no', i + 1));
       tile.addEventListener('click', () => select(i));
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } });
       bindDrop(tile, i);
     } else if (cam) {
-      const v = el('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.setAttribute('playsinline', '');
+      const v = el('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.crossOrigin = 'anonymous';
       const msg = el('div', 'msg', '影像載入中…');
       tile.append(v, msg);
-      players.set(i, { video: v, msg, url: cam.url });
+      players.set(i, { video: v, msg, url: cam.url, tile, panoOpt: panoFor(t, cam) });
     }
     if (cam || mode === 'edit') {
       if (t.title.show) { const o = el('div'); placeOv(o, t.title); o.textContent = t.title.text || (cam ? cam.name : ''); if (o.textContent) tile.append(o); }
@@ -326,7 +347,7 @@ function startOne(i) {
   if (/^rtsp:/i.test(url)) { p.msg.textContent = '瀏覽器無法播放 RTSP，請改用 HLS'; return; }
   if (location.protocol === 'https:' && /^http:/i.test(url)) { p.msg.textContent = 'http 串流會被瀏覽器擋下，請改用 https'; return; }
   p.msg.textContent = '影像載入中…'; p.msg.hidden = false;
-  v.onplaying = () => { p.msg.hidden = true; };
+  v.onplaying = () => { p.msg.hidden = true; if (p.panoOpt && !p.pano && window.Pano360) p.pano = Pano360.create(p.tile, v, p.panoOpt); };
   if (window.Hls && Hls.isSupported() && !/\.(mp4|webm)(\?|$)/i.test(url)) {
     p.hls = new Hls({ liveSyncDurationCount: 3, lowLatencyMode: true, maxBufferLength: 10 });
     p.hls.loadSource(url); p.hls.attachMedia(v);
@@ -336,7 +357,7 @@ function startOne(i) {
 }
 function startAll() { for (const i of players.keys()) startOne(i); }
 function stopAll() {
-  for (const p of players.values()) { clearTimeout(p.retry); if (p.hls) p.hls.destroy(); p.video.pause(); p.video.removeAttribute('src'); }
+  for (const p of players.values()) { clearTimeout(p.retry); if (p.pano) p.pano.destroy(); if (p.hls) p.hls.destroy(); p.video.pause(); p.video.removeAttribute('src'); }
   players.clear();
 }
 function setMode(m) {
@@ -383,7 +404,7 @@ function renderCams() {
   $('cams').replaceChildren(...(list.length ? list.map(c => {
     const r = el('div', 'cam' + (used.has(c.key) ? ' used' : '')); r.draggable = true; r.tabIndex = 0;
     r.setAttribute('aria-label', `${c.name}，${sel >= 0 ? '按 Enter 放進第 ' + (sel + 1) + ' 格' : '拖進右側視窗'}`);
-    r.append(el('span', 'n', c.name), el('span', 'src', c.src));
+    r.append(el('span', 'n', c.name), el('span', 'src', (c.pano ? '360°・' : '') + c.src));
     if (c.id) { const d = el('button', 'btn sm danger', '刪除'); d.type = 'button'; d.addEventListener('click', ev => { ev.stopPropagation(); W.extra = W.extra.filter(x => x.id !== c.id); saveW(); render(); showTileForm(); }); r.append(d); }
     r.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 'cam:' + c.key); e.dataTransfer.effectAllowed = 'copy'; });
     const put = () => { if (sel < 0) { toast('請先點選右側要放置的視窗，或直接拖進視窗'); return; } W.tiles[sel].cam = c.key; saveW(); render(); showTileForm(); };
@@ -395,8 +416,8 @@ function renderCams() {
 $('xAdd').addEventListener('click', () => {
   const name = $('xName').value.trim(), url = $('xUrl').value.trim();
   if (!name || !/^https?:\/\//i.test(url)) { toast('請填寫名稱，以及 https:// 開頭的串流網址'); return; }
-  W.extra.push({ id: Date.now().toString(36), name, url }); saveW();
-  $('xName').value = ''; $('xUrl').value = ''; render(); showTileForm(); toast(`已新增攝影機「${name}」`);
+  W.extra.push({ id: Date.now().toString(36), name, url, pano: $('xPano').checked, speed: 10 }); saveW();
+  $('xName').value = ''; $('xUrl').value = ''; $('xPano').checked = false; render(); showTileForm(); toast(`已新增攝影機「${name}」`);
 });
 $('autoFill').addEventListener('click', () => {
   const n = W.cols * W.rows, list = cameras();
@@ -475,6 +496,8 @@ function showTileForm() {
     if (!custom) { t.time.fmt = fs.value; upd(); } else $('oFmt').focus();
   };
   $('oFmt').oninput = e => { t.time.fmt = e.target.value || 'HH:mm:ss'; upd(); };
+  $('pMode').value = t.pano.mode; $('pMode').onchange = e => { t.pano.mode = e.target.value; upd(); };
+  $('pSpeed').value = t.pano.speed; $('pSpeed').onchange = e => { const v = e.target.value.trim(); t.pano.speed = v === '' ? '' : Math.max(0, Math.min(60, +v || 0)); e.target.value = t.pano.speed; upd(); };
   styleRows($('oTitleStyle'), t.title, upd);
   styleRows($('oTimeStyle'), t.time, upd);
 }
@@ -484,6 +507,7 @@ $('applyAll').addEventListener('click', () => {
   for (const t of W.tiles) if (t !== src) {
     t.title = { ...JSON.parse(JSON.stringify(src.title)), text: t.title.text };
     t.time = JSON.parse(JSON.stringify(src.time));
+    t.pano = { ...src.pano };
   }
   saveW(); render(); toast('已套用到所有視窗（各視窗的自訂文字內容保留不變）');
 });
