@@ -216,6 +216,21 @@ select option{background:#0B1420;color:#E8EEF4}
       <button class="btn ghost" type="button" id="setClose">取消</button>
     </div>
 
+    <section class="card" id="acct" style="display:flex;flex-direction:column;gap:12px;padding:20px">
+      <h3>管理員帳號（全站設定）</h3>
+      <span class="hint" id="acctHint">登入管理員後，首頁、點位地圖、攝影機牆的所有設定都會存到雲端，任何電腦或手機打開網站都套用同一份設定。未登入時修改的設定只存在這台裝置。</span>
+      <div id="acctOut" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end">
+        <div class="fld"><label for="aUser">帳號</label><input type="text" id="aUser" autocomplete="username" spellcheck="false" maxlength="60"></div>
+        <div class="fld"><label for="aPass">密碼</label><input type="password" id="aPass" autocomplete="current-password" maxlength="200" style="height:44px;width:100%;background:var(--bg);color:var(--ink);border:1px solid #2A4560;border-radius:8px;padding:0 12px;font:16px 'Noto Sans TC',sans-serif"></div>
+        <button class="btn pri" type="button" id="aLogin">登入</button>
+      </div>
+      <div id="acctIn" hidden style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+        <span id="aWho" style="font-weight:700"></span>
+        <button class="btn" type="button" id="aLogout">登出</button>
+      </div>
+      <span class="hint" id="aState" aria-live="polite"></span>
+    </section>
+
     <section class="card" style="display:flex;flex-direction:column;gap:14px;padding:20px">
       <h3>即時影像</h3>
       <div class="fld">
@@ -275,7 +290,7 @@ select option{background:#0B1420;color:#E8EEF4}
       <div class="dlist" id="dlist" role="radiogroup" aria-label="主頁顯示的感測桿"></div>
     </section>
 
-    <span class="hint">設定只儲存在這台裝置的瀏覽器中，不會影響其他人看到的畫面。</span>
+    <span class="hint" id="saveNote"></span>
     <div class="set-foot">
       <button class="btn" type="button" id="setReset">還原預設</button>
       <button class="btn pri" type="submit">儲存</button>
@@ -284,6 +299,7 @@ select option{background:#0B1420;color:#E8EEF4}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script src="sync.js?v=20261225"></script>
 <script src="pano360.js?v=20261225"></script>
 <script src="media.js?v=20261225"></script>
 <script>
@@ -602,6 +618,40 @@ $('setForm').addEventListener('submit', e => {
   if (urlChanged) startVideo();
 });
 }
+</script>
+<script>
+/* 管理員帳號：登入後設定自動同步到雲端 */
+(() => {
+  const $ = id => document.getElementById(id), Y = window.SPSync;
+  if (!Y) { $('acct').hidden = true; return; }
+  const fmt = t => { if (!t) return ''; const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('zh-TW', { hour12: false }); };
+  function paint() {
+    const on = Y.loggedIn;
+    $('acctOut').hidden = on; $('acctIn').hidden = !on;
+    $('acctIn').style.display = on ? 'flex' : 'none'; $('acctOut').style.display = on ? 'none' : 'grid';
+    $('aWho').textContent = on ? '已登入：' + Y.user : '';
+    const st = { loading: '讀取雲端設定中…', synced: '✓ 已同步，全站套用這份設定', pending: '有變更等待上傳…', saving: '上傳中…', error: '⚠ ' + Y.msg, offline: '⚠ ' + Y.msg, local: '⚠ ' + Y.msg, idle: Y.msg }[Y.state] || '';
+    $('aState').textContent = st + (Y.updatedAt ? '（雲端最後更新：' + fmt(Y.updatedAt) + '）' : '');
+    $('saveNote').textContent = on ? '按「儲存」後會自動上傳到雲端，所有裝置與訪客都會套用。' : '目前未登入管理員：設定只會存在這台裝置，不會影響其他人看到的畫面。';
+  }
+  async function doLogin() {
+    const u = $('aUser').value.trim(), p = $('aPass').value;
+    if (!u || !p) { $('aState').textContent = '請輸入帳號和密碼'; return; }
+    $('aLogin').disabled = true; $('aState').textContent = '登入中…';
+    try {
+      const r = await Y.login(u, p);
+      $('aPass').value = '';
+      if (r.applied) { Y.toast('已登入，正在套用雲端上的全站設定…', 3000); setTimeout(() => location.reload(), 900); return; }
+      Y.toast(r.uploaded ? '已登入，這台裝置的設定已上傳為全站設定' : '已登入', 3500);
+    } catch (e) {
+      var err = '⚠ 登入失敗：' + (e.name === 'AbortError' ? '連線逾時' : e.status === 405 || e.status === 404 ? '雲端尚未啟用帳號功能' : e.message);
+    } finally { $('aLogin').disabled = false; paint(); if (err) $('aState').textContent = err; }
+  }
+  $('aLogin').addEventListener('click', doLogin);
+  for (const id of ['aUser', 'aPass']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } });
+  $('aLogout').addEventListener('click', () => { Y.logout(); paint(); Y.toast('已登出；之後在這台裝置修改的設定不會套用到全站', 4000); });
+  Y.onChange(paint); paint();
+})();
 </script>
 </body>
 </html>
