@@ -86,6 +86,31 @@ body.play .playbar{display:flex}
 .main{flex:1;display:flex;flex-direction:column;min-width:0}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100;background:#13283A;color:var(--ink);border:1px solid #2A4560;border-radius:12px;padding:12px 18px;font-size:14px;max-width:min(560px,90vw);box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .toast[hidden]{display:none}
+.seg{display:inline-flex;border:1px solid #2A4560;border-radius:10px;overflow:hidden}
+.seg button{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border:0;background:transparent;color:var(--mute);font:700 14px 'Noto Sans TC',sans-serif;cursor:pointer}
+.seg button+button{border-left:1px solid #2A4560}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#0B1420}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.asidefs{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:12px}
+.modehint{font-size:13px;color:#C8D3DD;background:#13283A;border:1px solid #2A4560;border-radius:10px;padding:8px 12px}
+.modehint[hidden]{display:none}
+body.viewmode .ed-only{display:none!important}
+body.viewmode .presets button:not(.on){display:none}
+body.viewmode aside input:disabled:not([type=checkbox]),body.viewmode aside select:disabled{background:transparent!important;background-image:none!important;border-color:transparent!important;color:var(--ink);opacity:1;cursor:default;padding-left:0!important;padding-right:0!important;-webkit-text-fill-color:var(--ink)}
+body.viewmode aside input[type=checkbox]:disabled{opacity:.75;cursor:default}
+body.viewmode aside input[type=color]:disabled{opacity:1}
+body.viewmode aside .pos button:disabled{cursor:default}
+body.viewmode .tile{cursor:pointer}
+.cam.ed{align-items:flex-start;cursor:default}
+.cam .grip{flex:none;align-self:center;cursor:grab;color:var(--dim);font-size:18px;line-height:1;padding:6px 2px;user-select:none}
+.cam .cf{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cam .cf .inp{height:34px;width:100%}
+.cam .cf .mono{font:12px var(--mono)}
+.cam .side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.cam .url{display:block;font:11px var(--mono);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cam .vbox{flex:1;min-width:0}
+.cams .warn{font-size:12px;color:#F7DA7A}.cams .warn.err{color:#F59090}.cams .warn:empty{display:none}
+.cams{max-height:420px}
 @media(max-width:900px){.wrap{flex-direction:column}aside{width:auto;overflow:visible}.stagebox{min-height:56vw}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* 下拉選單：統一以右側向下箭頭標示「可展開選擇」（取代各瀏覽器原生樣式，iPhone 上也一致） */
@@ -107,6 +132,14 @@ select option{background:#0B1420;color:#E8EEF4}
   <div class="hbtns">
     <a class="btn" href="./">回即時資訊</a>
     <a class="btn" href="points.html">點位地圖</a>
+    <div class="seg" role="group" aria-label="頁面模式">
+      <button type="button" id="uiView" aria-pressed="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>檢視
+      </button>
+      <button type="button" id="uiEdit" aria-pressed="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>編輯
+      </button>
+    </div>
     <button class="btn pri" type="button" id="playBtn">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>播放
     </button>
@@ -115,6 +148,8 @@ select option{background:#0B1420;color:#E8EEF4}
 
 <div class="wrap">
   <aside aria-label="攝影機牆設定">
+    <div class="modehint" id="modeHint">目前為<b>檢視模式</b>，設定只供查看。按右上角「編輯」即可直接修改所有欄位。</div>
+    <fieldset class="asidefs" id="asideFs">
     <section class="card">
       <h2>版面</h2>
       <div class="presets" id="presets"></div>
@@ -122,7 +157,7 @@ select option{background:#0B1420;color:#E8EEF4}
         <label class="l" for="cols">自訂</label>
         <input class="inp num" id="cols" type="number" min="1" max="12" aria-label="欄數"><span class="hint">欄 ×</span>
         <input class="inp num" id="rows" type="number" min="1" max="10" aria-label="列數"><span class="hint">列</span>
-        <button class="btn sm" type="button" id="applyGrid">套用</button>
+        <button class="btn sm ed-only" type="button" id="applyGrid">套用</button>
       </div>
       <div class="row">
         <label class="l" for="res">預覽解析度</label>
@@ -145,11 +180,11 @@ select option{background:#0B1420;color:#E8EEF4}
     </section>
 
     <section class="card">
-      <div class="row" style="justify-content:space-between"><h2>攝影機（拖進右側視窗）</h2>
-        <span class="row"><button class="btn sm" type="button" id="autoFill">依序填入</button><button class="btn sm" type="button" id="clearAll">清空</button></span>
+      <div class="row" style="justify-content:space-between"><h2 id="camsTitle">攝影機（拖進右側視窗）</h2>
+        <span class="row ed-only"><button class="btn sm" type="button" id="autoFill">依序填入</button><button class="btn sm" type="button" id="clearAll">清空</button></span>
       </div>
       <div class="cams" id="cams"></div>
-      <details>
+      <details class="ed-only">
         <summary class="hint" style="cursor:pointer">手動新增攝影機</summary>
         <div class="row" style="margin-top:8px">
           <input class="inp w" id="xName" placeholder="名稱" aria-label="攝影機名稱">
@@ -188,9 +223,10 @@ select option{background:#0B1420;color:#E8EEF4}
             <span class="row"><input class="inp num" id="pSpeed" type="number" min="0" max="60" placeholder="預設"><span class="hint">°/秒，留空用攝影機設定，0 為不旋轉</span></span>
           </div>
         </fieldset>
-        <div class="row"><button class="btn sm" type="button" id="applyAll">套用文字、時間與 360 度設定到所有視窗</button></div>
+        <div class="row ed-only"><button class="btn sm" type="button" id="applyAll">套用文字、時間與 360 度設定到所有視窗</button></div>
       </div>
     </section>
+    </fieldset>
   </aside>
 
   <div class="main">
@@ -323,7 +359,7 @@ function render() {
     const tile = el('div', 'tile' + (mode === 'edit' && i === sel ? ' sel' : ''));
     tile.dataset.i = i; tile.setAttribute('role', 'gridcell');
     if (mode === 'edit') {
-      tile.tabIndex = 0; tile.draggable = true;
+      tile.tabIndex = 0; tile.draggable = ui === 'edit';
       tile.setAttribute('aria-label', `第 ${i + 1} 格：${cam ? cam.name : '未指定攝影機'}`);
       const ph = el('div', 'ph');
       ph.append(el('div', 'big', i + 1));
@@ -456,54 +492,68 @@ function saveCam(c, name, url) {
   }
   return true;
 }
-let editKey = null;
-function camEditor(c) {
-  const box = el('div', 'camedit');
-  const n = el('input'); n.className = 'inp'; n.value = c.name; n.setAttribute('aria-label', '攝影機名稱'); n.placeholder = '名稱';
-  const u = el('input'); u.className = 'inp mono'; u.type = 'url'; u.value = c.url; u.setAttribute('aria-label', '串流網址'); u.placeholder = 'HLS（.m3u8）或 YouTube 網址';
-  const msg = el('div', 'hint warn');
-  const chk = () => { const [e, w] = checkUrl(u.value.trim()); msg.textContent = e || w; msg.classList.toggle('err', !!e); return !e; };
-  u.addEventListener('input', chk); chk();
-  const ok = el('button', 'btn sm pri', '儲存'); ok.type = 'button';
-  const no = el('button', 'btn sm', '取消'); no.type = 'button';
-  const doSave = () => {
-    const name = n.value.trim(), url = u.value.trim();
-    if (!name) { toast('請填寫攝影機名稱'); n.focus(); return; }
-    if (!chk()) { u.focus(); return; }
-    if (!saveCam(c, name, url)) { toast('找不到這支攝影機的來源，可能已被刪除'); return; }
-    editKey = null; render(); showTileForm();
-    toast(`已更新「${name}」的串流網址` + (c.key === 'main' ? '（首頁主鏡頭同步更新）' : c.key.startsWith('pt:') ? '（點位地圖同步更新）' : ''));
-  };
-  ok.addEventListener('click', doSave);
-  no.addEventListener('click', () => { editKey = null; renderCams(); });
-  for (const i of [n, u]) i.addEventListener('keydown', e => { if (e.key === 'Enter') doSave(); if (e.key === 'Escape') { editKey = null; renderCams(); } });
-  const src = el('div', 'hint', c.key === 'main' ? '這是首頁的主鏡頭，修改後首頁也會一起更新。' : c.key.startsWith('pt:') ? '這支攝影機來自點位地圖，修改後點位地圖的攝影機設定也會一起更新。' : '');
-  const btns = el('div', 'row'); btns.append(ok, no);
-  box.append(n, u, msg, src, btns);
-  setTimeout(() => u.focus(), 0);
-  return box;
+/* ===== 頁面模式：檢視／編輯 ===== */
+let ui = store.get('sp-wall-ui', 'view') === 'edit' ? 'edit' : 'view';
+function applyUi() {
+  document.body.classList.toggle('viewmode', ui === 'view');
+  $('asideFs').disabled = ui === 'view';
+  $('modeHint').hidden = ui !== 'view';
+  $('uiView').setAttribute('aria-pressed', ui === 'view'); $('uiEdit').setAttribute('aria-pressed', ui === 'edit');
+  $('camsTitle').textContent = ui === 'edit' ? '攝影機（拖曳左側把手放進視窗）' : '攝影機';
+}
+function setUi(m) { ui = m; store.set('sp-wall-ui', m); applyUi(); render(); showTileForm(); toast(m === 'edit' ? '已切換為編輯模式，所有欄位可以直接修改' : '已切換為檢視模式'); }
+$('uiView').addEventListener('click', () => { if (ui !== 'view') setUi('view'); });
+$('uiEdit').addEventListener('click', () => { if (ui !== 'edit') setUi('edit'); });
+
+/* 重繪後把游標放回原本正在編輯的欄位 */
+function keepFocus(fn) {
+  const a = document.activeElement, k = a && a.dataset && a.dataset.ck, f = a && a.dataset && a.dataset.cf;
+  let pos = null; try { pos = a.selectionStart; } catch (e) {}
+  fn();
+  if (k) { const n = [...document.querySelectorAll('[data-ck]')].find(x => x.dataset.ck === k && x.dataset.cf === f); if (n) { n.focus(); try { if (pos != null) n.setSelectionRange(pos, pos); } catch (e) {} } }
 }
 
 function renderCams() {
   const n = W.cols * W.rows, used = new Set(W.tiles.slice(0, n).map(t => t.cam));
   const list = cameras(), nodes = [];
-  if (!list.length) nodes.push(el('div', 'empty', '目前沒有攝影機。請到點位地圖的「攝影機設定」填寫串流網址，或在下方手動新增。'));
+  if (!list.length) nodes.push(el('div', 'empty', '目前沒有攝影機。請到點位地圖的「攝影機設定」填寫串流網址' + (ui === 'edit' ? '，或在下方手動新增。' : '，或切換到編輯模式手動新增。')));
   for (const c of list) {
-    const r = el('div', 'cam' + (used.has(c.key) ? ' used' : '') + (editKey === c.key ? ' editing' : '')); r.draggable = editKey !== c.key; r.tabIndex = 0;
-    r.setAttribute('aria-label', `${c.name}，${sel >= 0 ? '按 Enter 放進第 ' + (sel + 1) + ' 格' : '拖進右側視窗'}`);
-    r.title = c.url;
-    r.append(el('span', 'n', c.name), el('span', 'src', (window.SPMedia && SPMedia.kind(c.url) === 'youtube' ? 'YouTube・' : c.pano === 'force' ? '360°・' : c.pano === 'off' ? '一般・' : '') + c.src));
-    const ed = el('button', 'btn sm', editKey === c.key ? '收合' : '編輯'); ed.type = 'button';
-    ed.setAttribute('aria-expanded', editKey === c.key); ed.setAttribute('aria-label', `編輯「${c.name}」的名稱與串流網址`);
-    ed.addEventListener('click', ev => { ev.stopPropagation(); editKey = editKey === c.key ? null : c.key; renderCams(); });
-    r.append(ed);
-    if (c.id) { const d = el('button', 'btn sm danger', '刪除'); d.type = 'button'; d.addEventListener('click', ev => { ev.stopPropagation(); W.extra = W.extra.filter(x => x.id !== c.id); if (editKey === c.key) editKey = null; saveW(); render(); showTileForm(); }); r.append(d); }
-    r.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 'cam:' + c.key); e.dataTransfer.effectAllowed = 'copy'; });
-    const put = () => { if (sel < 0) { toast('請先點選右側要放置的視窗，或直接拖進視窗'); return; } W.tiles[sel].cam = c.key; saveW(); render(); showTileForm(); };
-    r.addEventListener('dblclick', e => { if (e.target.closest('button')) return; put(); });
-    r.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === r) put(); });
+    const tag = (window.SPMedia && SPMedia.kind(c.url) === 'youtube' ? 'YouTube・' : c.pano === 'force' ? '360°・' : c.pano === 'off' ? '一般・' : '') + c.src + (used.has(c.key) ? '・已放置' : '');
+    if (ui === 'view') {
+      const r = el('div', 'cam' + (used.has(c.key) ? ' used' : '')); r.style.cursor = 'default'; r.title = c.url;
+      const vb = el('div', 'vbox'); vb.append(el('span', 'n', c.name), el('span', 'url', c.url));
+      r.append(vb, el('span', 'src', tag));
+      nodes.push(r); continue;
+    }
+    // 編輯模式：名稱與串流網址直接編輯，離開欄位或按 Enter 即儲存
+    const r = el('div', 'cam ed');
+    const grip = el('span', 'grip', '⠿'); grip.draggable = true; grip.title = '拖進右側視窗'; grip.setAttribute('aria-hidden', 'true');
+    grip.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 'cam:' + c.key); e.dataTransfer.effectAllowed = 'copy'; });
+    const cf = el('div', 'cf');
+    const ni = el('input'); ni.className = 'inp'; ni.value = c.name; ni.placeholder = '名稱'; ni.setAttribute('aria-label', `${c.name} 的名稱`); ni.dataset.ck = c.key; ni.dataset.cf = 'n';
+    const ui2 = el('input'); ui2.className = 'inp mono'; ui2.type = 'url'; ui2.value = c.url; ui2.placeholder = 'HLS（.m3u8）或 YouTube 網址'; ui2.setAttribute('aria-label', `${c.name} 的串流網址`); ui2.dataset.ck = c.key; ui2.dataset.cf = 'u';
+    const w = el('div', 'warn');
+    const chk = () => { const [e, wn] = checkUrl(ui2.value.trim()); w.textContent = e || wn; w.classList.toggle('err', !!e); return !e; };
+    chk();
+    const commit = () => {
+      const name = ni.value.trim(), url = ui2.value.trim();
+      if (name === c.name && url === c.url) return;
+      if (!name) { ni.value = c.name; toast('攝影機名稱不可空白'); return; }
+      if (!chk()) return;   // 網址有誤：保留輸入內容與錯誤提示，暫不儲存
+      if (!saveCam(c, name, url)) { toast('找不到這支攝影機的來源，可能已被刪除'); return; }
+      keepFocus(() => { render(); showTileForm(); });
+      toast(`已儲存「${name}」` + (c.key === 'main' ? '（首頁主鏡頭同步更新）' : c.key.startsWith('pt:') ? '（點位地圖同步更新）' : ''));
+    };
+    ui2.addEventListener('input', chk);
+    for (const inp of [ni, ui2]) { inp.addEventListener('change', commit); inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }); }
+    cf.append(ni, ui2, w);
+    const side = el('div', 'side'); side.append(el('span', 'src', tag));
+    const put = el('button', 'btn sm', sel >= 0 ? `放進第 ${sel + 1} 格` : '放進所選視窗'); put.type = 'button';
+    put.addEventListener('click', () => { if (sel < 0) { toast('請先點選右側要放置的視窗，或拖曳把手放進視窗'); return; } W.tiles[sel].cam = c.key; saveW(); render(); showTileForm(); });
+    side.append(put);
+    if (c.id) { const d = el('button', 'btn sm danger', '刪除'); d.type = 'button'; d.addEventListener('click', () => { W.extra = W.extra.filter(x => x.id !== c.id); saveW(); render(); showTileForm(); }); side.append(d); }
+    r.append(grip, cf, side);
     nodes.push(r);
-    if (editKey === c.key) nodes.push(camEditor(c));
   }
   $('cams').replaceChildren(...nodes);
 }
@@ -527,10 +577,11 @@ let dragFrom = -1;
 function bindDrop(tile, i) {
   tile.addEventListener('dragstart', e => { dragFrom = i; e.dataTransfer.setData('text/plain', 'tile:' + i); e.dataTransfer.effectAllowed = 'move'; tile.classList.add('dragging'); });
   tile.addEventListener('dragend', () => { dragFrom = -1; tile.classList.remove('dragging'); });
-  tile.addEventListener('dragover', e => { e.preventDefault(); tile.classList.add('over'); });
+  tile.addEventListener('dragover', e => { if (ui !== 'edit') return; e.preventDefault(); tile.classList.add('over'); });
   tile.addEventListener('dragleave', () => tile.classList.remove('over'));
   tile.addEventListener('drop', e => {
     e.preventDefault(); tile.classList.remove('over');
+    if (ui !== 'edit') return;
     const d = e.dataTransfer.getData('text/plain') || '';
     if (d.startsWith('cam:')) { W.tiles[i].cam = d.slice(4); sel = i; }
     else if (d.startsWith('tile:')) {
@@ -624,6 +675,7 @@ function bootPlay() {
   setMode('play'); return true;
 }
 addEventListener('hashchange', () => { if (location.hash === '#play' && mode !== 'play') bootPlay(); });
+applyUi();
 if (!(location.hash === '#play' && bootPlay())) { render(); showTileForm(); }
 }
 </script>
