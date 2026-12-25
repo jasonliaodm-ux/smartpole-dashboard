@@ -43,6 +43,12 @@ label.l{font-size:13px;color:var(--mute)}
 .cam .src{font-size:11px;color:var(--dim);flex:none}
 .cam.used .n::after{content:'（已放置）';color:var(--dim);font-size:12px}
 .cam button{flex:none}
+.cam.editing{border-color:var(--accent)}
+.camedit{display:flex;flex-direction:column;gap:6px;padding:8px;margin:-2px 0 4px;border:1px solid var(--accent);border-top:0;border-radius:0 0 8px 8px;background:#0F1A27}
+.camedit .inp{width:100%}
+.inp.mono{font-family:var(--mono);font-size:13px}
+.hint.warn{color:#F7DA7A}.hint.warn:empty{display:none}.hint.err{color:#F59090}
+.cams{max-height:360px}
 .empty{color:var(--dim);font-size:13px;padding:6px 2px}
 fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;margin:0;display:flex;flex-direction:column;gap:8px}
 legend{padding:0 4px;font-size:13px;font-weight:700;color:var(--mute)}
@@ -422,25 +428,87 @@ $('showNo').checked = !!W.showNo; $('showNo').addEventListener('change', e => { 
 $('gap').value = W.gap; $('gap').addEventListener('change', e => { W.gap = Math.max(0, Math.min(20, +e.target.value || 0)); e.target.value = W.gap; saveW(); render(); });
 
 /* ===== 攝影機清單 ===== */
+/* 串流網址檢查：回傳 [錯誤（不可儲存）, 提醒（可儲存）] */
+function checkUrl(url) {
+  const yt = window.SPMedia && SPMedia.parseYouTube(url);
+  if (yt) return yt.bad ? ['無法辨識的 YouTube 網址，請貼影片或直播網址（youtube.com/live/… 或 watch?v=…）', ''] : ['', ''];
+  if (/^rtsp:/i.test(url)) return ['', 'RTSP 無法在瀏覽器播放，請改用 HLS（.m3u8）或 YouTube 網址'];
+  if (!/^https?:\/\/\S+$/i.test(url)) return ['請輸入 https:// 開頭的串流網址或 YouTube 網址', ''];
+  if (/^http:/i.test(url)) return ['', 'http 網址在此網頁會被瀏覽器擋下，請改用 https'];
+  return ['', ''];
+}
+/* 編輯攝影機：寫回原本的來源（首頁設定、點位地圖攝影機設定、手動新增） */
+function saveCam(c, name, url) {
+  if (c.key === 'main') {
+    const st = store.get('sp-settings', {}) || {};
+    st.hlsUrl = url; st.cameraName = name || st.cameraName || 'BayfunPier';
+    store.set('sp-settings', st);
+  } else if (c.key.startsWith('pt:')) {
+    const pts = store.get('sp-points', []) || [], p = pts.find(x => 'pt:' + x.name === c.key);
+    if (!p) return false;
+    p.cam = { ...(p.cam || {}), url, name: name === p.name ? '' : name };
+    store.set('sp-points', pts);
+  } else {
+    const x = W.extra.find(e => e.id === c.id); if (!x) return false;
+    x.name = name || x.name; x.url = url; saveW();
+  }
+  return true;
+}
+let editKey = null;
+function camEditor(c) {
+  const box = el('div', 'camedit');
+  const n = el('input'); n.className = 'inp'; n.value = c.name; n.setAttribute('aria-label', '攝影機名稱'); n.placeholder = '名稱';
+  const u = el('input'); u.className = 'inp mono'; u.type = 'url'; u.value = c.url; u.setAttribute('aria-label', '串流網址'); u.placeholder = 'HLS（.m3u8）或 YouTube 網址';
+  const msg = el('div', 'hint warn');
+  const chk = () => { const [e, w] = checkUrl(u.value.trim()); msg.textContent = e || w; msg.classList.toggle('err', !!e); return !e; };
+  u.addEventListener('input', chk); chk();
+  const ok = el('button', 'btn sm pri', '儲存'); ok.type = 'button';
+  const no = el('button', 'btn sm', '取消'); no.type = 'button';
+  const doSave = () => {
+    const name = n.value.trim(), url = u.value.trim();
+    if (!name) { toast('請填寫攝影機名稱'); n.focus(); return; }
+    if (!chk()) { u.focus(); return; }
+    if (!saveCam(c, name, url)) { toast('找不到這支攝影機的來源，可能已被刪除'); return; }
+    editKey = null; render(); showTileForm();
+    toast(`已更新「${name}」的串流網址` + (c.key === 'main' ? '（首頁主鏡頭同步更新）' : c.key.startsWith('pt:') ? '（點位地圖同步更新）' : ''));
+  };
+  ok.addEventListener('click', doSave);
+  no.addEventListener('click', () => { editKey = null; renderCams(); });
+  for (const i of [n, u]) i.addEventListener('keydown', e => { if (e.key === 'Enter') doSave(); if (e.key === 'Escape') { editKey = null; renderCams(); } });
+  const src = el('div', 'hint', c.key === 'main' ? '這是首頁的主鏡頭，修改後首頁也會一起更新。' : c.key.startsWith('pt:') ? '這支攝影機來自點位地圖，修改後點位地圖的攝影機設定也會一起更新。' : '');
+  const btns = el('div', 'row'); btns.append(ok, no);
+  box.append(n, u, msg, src, btns);
+  setTimeout(() => u.focus(), 0);
+  return box;
+}
+
 function renderCams() {
   const n = W.cols * W.rows, used = new Set(W.tiles.slice(0, n).map(t => t.cam));
-  const list = cameras();
-  $('cams').replaceChildren(...(list.length ? list.map(c => {
-    const r = el('div', 'cam' + (used.has(c.key) ? ' used' : '')); r.draggable = true; r.tabIndex = 0;
+  const list = cameras(), nodes = [];
+  if (!list.length) nodes.push(el('div', 'empty', '目前沒有攝影機。請到點位地圖的「攝影機設定」填寫串流網址，或在下方手動新增。'));
+  for (const c of list) {
+    const r = el('div', 'cam' + (used.has(c.key) ? ' used' : '') + (editKey === c.key ? ' editing' : '')); r.draggable = editKey !== c.key; r.tabIndex = 0;
     r.setAttribute('aria-label', `${c.name}，${sel >= 0 ? '按 Enter 放進第 ' + (sel + 1) + ' 格' : '拖進右側視窗'}`);
-    r.append(el('span', 'n', c.name), el('span', 'src', (c.pano === 'force' ? '360°・' : c.pano === 'off' ? '一般・' : '') + c.src));
-    if (c.id) { const d = el('button', 'btn sm danger', '刪除'); d.type = 'button'; d.addEventListener('click', ev => { ev.stopPropagation(); W.extra = W.extra.filter(x => x.id !== c.id); saveW(); render(); showTileForm(); }); r.append(d); }
+    r.title = c.url;
+    r.append(el('span', 'n', c.name), el('span', 'src', (window.SPMedia && SPMedia.kind(c.url) === 'youtube' ? 'YouTube・' : c.pano === 'force' ? '360°・' : c.pano === 'off' ? '一般・' : '') + c.src));
+    const ed = el('button', 'btn sm', editKey === c.key ? '收合' : '編輯'); ed.type = 'button';
+    ed.setAttribute('aria-expanded', editKey === c.key); ed.setAttribute('aria-label', `編輯「${c.name}」的名稱與串流網址`);
+    ed.addEventListener('click', ev => { ev.stopPropagation(); editKey = editKey === c.key ? null : c.key; renderCams(); });
+    r.append(ed);
+    if (c.id) { const d = el('button', 'btn sm danger', '刪除'); d.type = 'button'; d.addEventListener('click', ev => { ev.stopPropagation(); W.extra = W.extra.filter(x => x.id !== c.id); if (editKey === c.key) editKey = null; saveW(); render(); showTileForm(); }); r.append(d); }
     r.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 'cam:' + c.key); e.dataTransfer.effectAllowed = 'copy'; });
     const put = () => { if (sel < 0) { toast('請先點選右側要放置的視窗，或直接拖進視窗'); return; } W.tiles[sel].cam = c.key; saveW(); render(); showTileForm(); };
-    r.addEventListener('dblclick', put);
-    r.addEventListener('keydown', e => { if (e.key === 'Enter') put(); });
-    return r;
-  }) : [el('div', 'empty', '目前沒有攝影機。請到點位地圖的「攝影機設定」填寫串流網址，或在下方手動新增。')]));
+    r.addEventListener('dblclick', e => { if (e.target.closest('button')) return; put(); });
+    r.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === r) put(); });
+    nodes.push(r);
+    if (editKey === c.key) nodes.push(camEditor(c));
+  }
+  $('cams').replaceChildren(...nodes);
 }
 $('xAdd').addEventListener('click', () => {
   const name = $('xName').value.trim(), url = $('xUrl').value.trim();
-  const ytp = window.SPMedia && SPMedia.parseYouTube(url);
-  if (!name || !/^https?:\/\//i.test(url) || (ytp && ytp.bad)) { toast(ytp && ytp.bad ? '無法辨識的 YouTube 網址，請貼影片或直播網址' : '請填寫名稱，以及 https:// 開頭的串流網址或 YouTube 網址'); return; }
+  const [urlErr] = checkUrl(url);
+  if (!name || urlErr) { toast(!name ? '請填寫攝影機名稱' : urlErr); return; }
   W.extra.push({ id: Date.now().toString(36), name, url, pano: 'auto', speed: 10 }); saveW();
   $('xName').value = ''; $('xUrl').value = ''; render(); showTileForm(); toast(`已新增攝影機「${name}」`);
 });
