@@ -538,26 +538,14 @@ function startVideo(){
     is360 = null; $('v360').textContent = '畫面：YouTube 播放器'; $('v360').hidden = false;
     return;
   }
+  // 穩定播放：短直播參數、斷線立即重試、卡住自動跳回直播最新位置（見 media.js）
+  if (hls) { hls.destroy(); hls = null; }
   vstate(false, '連線中', '影像載入中…');
-  if (window.Hls && Hls.isSupported()) {
-    if (hls) hls.destroy();
-    hls = new Hls({liveSyncDurationCount:3, lowLatencyMode:true});
-    hls.loadSource(S.hlsUrl);
-    hls.attachMedia(vid);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => vid.play().catch(()=>{}));
-    hls.on(Hls.Events.ERROR, (_, d) => {
-      if (!d.fatal) return;
-      if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
-      vstate(false, '中斷，30 秒後重新連線', '影像暫時無法連線，系統將自動重試');
-      retry = setTimeout(startVideo, 30000);
-    });
-  } else if (vid.canPlayType('application/vnd.apple.mpegurl')) {
-    vid.src = S.hlsUrl;
-    vid.onerror = () => { vstate(false, '中斷，30 秒後重新連線', '影像暫時無法連線，系統將自動重試'); retry = setTimeout(() => { vid.src = S.hlsUrl; vid.load(); }, 30000); };
-    vid.play().catch(()=>{});
-  } else {
-    vstate(false, '不支援', '此瀏覽器不支援 HLS 播放');
-  }
+  if (!window.SPMedia || !(window.Hls && Hls.isSupported()) && !vid.canPlayType('application/vnd.apple.mpegurl')) { vstate(false, '不支援', '此瀏覽器不支援 HLS 播放'); return; }
+  hls = SPMedia.playHls(vid, S.hlsUrl, { onState: st => {
+    if (st === 'playing') vstate(true, '播放中', '');
+    else if (st === 'recovering') vstate(false, '訊號不穩，自動重新連線中', vid.readyState >= 2 ? '' : '影像暫時無法連線，系統正在自動重新連線');
+  } });
 }
 startVideo();
 

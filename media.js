@@ -50,5 +50,72 @@
     if (before && before.parentNode === box) box.insertBefore(f, before); else box.appendChild(f);
     return f;
   }
-  window.SPMedia = { parseYouTube, kind, embedUrl, mountYouTube };
+  /* ===== 穩定播放 HLS 串流 =====
+   * 針對「1 秒分段、清單只保留數秒」的短直播調整：
+   * - 緩衝 3 段、落後超過 6 秒時以最高 1.2 倍速追上，避免掉出直播範圍
+   * - 連線失誤立即重試（間隔逐步拉長），影像解碼錯誤自動修復
+   * - 每秒檢查是否卡住：4 秒回報「重新連線中」、6 秒跳回直播最新位置、15 秒整條重建
+   * onState('loading' | 'playing' | 'recovering')
+   */
+  const HLS_CFG = {
+    enableWorker: true, lowLatencyMode: false,
+    liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 6, maxLiveSyncPlaybackRate: 1.2,
+    maxBufferLength: 8, maxMaxBufferLength: 12, backBufferLength: 10,
+    manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 500, manifestLoadingMaxRetryTimeout: 8000,
+    levelLoadingMaxRetry: 6, levelLoadingRetryDelay: 500, levelLoadingMaxRetryTimeout: 8000,
+    fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500, fragLoadingMaxRetryTimeout: 8000,
+    nudgeMaxRetry: 10
+  };
+  function playHls(video, url, opts) {
+    const o = Object.assign({ onState: () => {} }, opts || {});
+    let hls = null, dead = false, netRetry = 0, lastMediaErr = 0, lastT = -1, stuckSince = 0, rebuildT = 0, cur = '';
+    const state = s => { if (!dead && s !== cur) { cur = s; try { o.onState(s); } catch (e) {} } };
+    const clean = () => { if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } };
+    const rebuild = ms => { state('recovering'); clearTimeout(rebuildT); rebuildT = setTimeout(() => { if (!dead) build(); }, ms); };
+    function build() {
+      clean(); lastT = -1; stuckSince = 0;
+      if (cur !== 'recovering') state('loading');
+      const useHlsJs = window.Hls && Hls.isSupported() && !/\.(mp4|webm)(\?|$)/i.test(url);
+      if (useHlsJs) {
+        hls = new Hls(HLS_CFG);
+        hls.loadSource(url); hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+        hls.on(Hls.Events.FRAG_BUFFERED, () => { netRetry = 0; });
+        hls.on(Hls.Events.ERROR, (_, d) => {
+          if (!d.fatal) return;
+          if (d.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            netRetry++;
+            if (netRetry <= 6) { if (netRetry > 2) state('recovering'); setTimeout(() => { if (hls && !dead) hls.startLoad(); }, Math.min(8000, 500 * 2 ** (netRetry - 1))); }
+            else { netRetry = 0; rebuild(3000); }
+          } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            const now = Date.now(); if (now - lastMediaErr < 3000) { try { hls.swapAudioCodec(); } catch (e) {} }
+            lastMediaErr = now; hls.recoverMediaError();
+          } else rebuild(2000);
+        });
+      } else {
+        video.src = url; video.play().catch(() => {});
+      }
+    }
+    const onErr = () => { if (!hls && !dead) rebuild(3000); };
+    video.addEventListener('error', onErr);
+    const wd = setInterval(() => {   // 卡住偵測
+      if (dead) return;
+      if (video.paused && video.readyState >= 2) video.play().catch(() => {});
+      const t = video.currentTime;
+      if (t !== lastT) { lastT = t; stuckSince = 0; if (video.readyState >= 3 && t > 0) state('playing'); return; }
+      if (!stuckSince) { stuckSince = Date.now(); return; }
+      const s = (Date.now() - stuckSince) / 1000;
+      if (s >= 4) state('recovering');
+      if (s >= 6 && s < 7 && hls) { const p = hls.liveSyncPosition; if (p && isFinite(p)) { try { video.currentTime = p; } catch (e) {} } hls.startLoad(); }
+      if (s >= 15) { stuckSince = 0; build(); }
+    }, 1000);
+    build();
+    return {
+      destroy() {
+        dead = true; clearInterval(wd); clearTimeout(rebuildT); video.removeEventListener('error', onErr); clean();
+        try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
+      }
+    };
+  }
+  window.SPMedia = { parseYouTube, kind, embedUrl, mountYouTube, playHls, HLS_CFG };
 })();

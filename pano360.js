@@ -48,7 +48,12 @@
   function create(box, video, opts) {
     const o = Object.assign({ mode: 'sphere', speed: 10, dir: 1, fov: 90, pitch: 0, maxWidth: 1600, detect: 'auto', onDetect: null,
       external: false, before: null, flat: null, yaw: 0, sync: false }, opts || {});
-    let active = null, ready = false, flatCtx = null, synced = false;   // active：目前是否以 360 度顯示（null 為尚未判斷）
+    let active = null, ready = false, flatCtx = null, synced = false;
+    // 只在影片有新畫面時才重新上傳／重畫（影片 15 fps、畫面 60 fps 時可省下約 3/4 的傳輸量）
+    let frameDirty = true, lastVT = -1, flatSize = '';
+    const hasRVFC = typeof video.requestVideoFrameCallback === 'function';
+    if (hasRVFC) { const onFrame = () => { if (dead) return; frameDirty = true; video.requestVideoFrameCallback(onFrame); }; video.requestVideoFrameCallback(onFrame); }
+    const takeFrame = () => { const t = video.currentTime; const n = hasRVFC ? frameDirty : t !== lastVT; frameDirty = false; lastVT = t; return n; };   // active：目前是否以 360 度顯示（null 為尚未判斷）
     let yaw = +o.yaw || 0, pitch = o.pitch, fov = o.fov, raf = 0, last = 0, holdUntil = 0, drag = null, dead = false;
     const cv = document.createElement('canvas');
     cv.className = 'pano360';
@@ -95,10 +100,13 @@
       if (active === null) decide();
       if (!active) { if (o.flat && flatCtx) drawFlat(); return; }
       const [w, h] = size();
+      const fresh = takeFrame();
       if (isSphere) {
         const { gl } = g;
-        try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video); }
-        catch (e) { useScroll(); return; }   // 影像來源未開放跨網域讀取時，WebGL 無法使用，改用平面捲動
+        if (fresh || !g.hasTex) {
+          try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video); g.hasTex = true; }
+          catch (e) { useScroll(); return; }
+        }   // 影像來源未開放跨網域讀取時，WebGL 無法使用，改用平面捲動
         gl.viewport(0, 0, w, h);
         gl.uniform1f(g.uYaw, yaw * Math.PI / 180); gl.uniform1f(g.uPitch, pitch * Math.PI / 180);
         gl.uniform1f(g.uF, 1 / Math.tan(fov * Math.PI / 360)); gl.uniform1f(g.uAspect, w / h);
@@ -118,6 +126,9 @@
 
     function drawFlat() {   // 一般畫面：依 cover／contain 畫到畫布（共用串流時用）
       const [w, h] = size(), vw = video.videoWidth, vh = video.videoHeight;
+      const key = w + 'x' + h;
+      if (!takeFrame() && key === flatSize) return;   // 沒有新畫面、大小也沒變，就不重畫
+      flatSize = key;
       const k = o.flat === 'contain' ? Math.min(w / vw, h / vh) : Math.max(w / vw, h / vh);
       const dw = vw * k, dh = vh * k;
       flatCtx.fillStyle = '#000'; flatCtx.fillRect(0, 0, w, h);

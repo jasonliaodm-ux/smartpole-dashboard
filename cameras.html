@@ -320,9 +320,7 @@ function fmtTime(d, f) {
 let mode = 'edit', sel = -1;
 const players = new Map();   // 播放模式：視窗編號 → { url, tile, msg, panoOpt, view, yt }
 const sources = new Map();   // 播放模式：串流網址 → { video, hls, retry, tiles }；同一網址只連線、解碼一次，分送到各格
-const pool = el('div'); pool.setAttribute('aria-hidden', 'true');
-pool.style.cssText = 'position:fixed;left:0;top:0;width:4px;height:4px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1';
-document.body.append(pool);
+
 function stageSize() {
   if (mode === 'play') return [innerWidth, innerHeight];
   if (W.res === 'auto') return [screen.width || 1920, screen.height || 1080];
@@ -415,18 +413,13 @@ function attachViews(src) {
   }
 }
 function startSource(url, src) {
-  clearTimeout(src.retry);
-  if (src.hls) { src.hls.destroy(); src.hls = null; }
-  const v = src.video;
-  const fail = t => { for (const i of src.tiles) tileMsg(i, t + '，30 秒後重試'); clearTimeout(src.retry); src.retry = setTimeout(() => startSource(url, src), 30000); };
   for (const i of src.tiles) tileMsg(i, '影像載入中…');
-  v.onplaying = () => attachViews(src);
-  if (window.Hls && Hls.isSupported() && !/\.(mp4|webm)(\?|$)/i.test(url)) {
-    src.hls = new Hls({ liveSyncDurationCount: 3, lowLatencyMode: true, maxBufferLength: 10 });
-    src.hls.loadSource(url); src.hls.attachMedia(v);
-    src.hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
-    src.hls.on(Hls.Events.ERROR, (_, d) => { if (!d.fatal) return; if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { src.hls.recoverMediaError(); return; } fail('無訊號'); });
-  } else { v.src = url; v.onerror = () => fail('無訊號'); v.play().catch(() => {}); }
+  const v = src.video;
+  v.addEventListener('playing', () => attachViews(src));
+  src.ctl = SPMedia.playHls(v, url, { onState: st => {
+    if (st === 'playing') { attachViews(src); for (const i of src.tiles) tileMsg(i, ''); }
+    else if (st === 'recovering') for (const i of src.tiles) tileMsg(i, '訊號不穩，重新連線中…');
+  } });
 }
 function startAll() {
   for (const [i, p] of players) {
@@ -438,10 +431,11 @@ function startAll() {
     if (k === 'rtsp') { tileMsg(i, '瀏覽器無法播放 RTSP，請改用 HLS'); continue; }
     if (k === 'http' && location.protocol === 'https:') { tileMsg(i, 'http 串流會被瀏覽器擋下，請改用 https'); continue; }
     if (!sources.has(url)) {
+      // 共用影片放在第一個使用它的格子最底層（完全被畫布蓋住）。放在看不到的角落時，瀏覽器可能為了省電暫停播放
       const v = el('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.crossOrigin = 'anonymous';
-      v.style.cssText = 'width:4px;height:4px';
-      pool.append(v);
-      sources.set(url, { video: v, hls: null, retry: 0, tiles: new Set() });
+      v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none';
+      p.tile.prepend(v);
+      sources.set(url, { video: v, ctl: null, tiles: new Set() });
     }
     sources.get(url).tiles.add(i);
   }
@@ -450,7 +444,7 @@ function startAll() {
 function stopAll() {
   for (const p of players.values()) { if (p.yt) p.yt.remove(); if (p.view) p.view.destroy(); }
   players.clear();
-  for (const src of sources.values()) { clearTimeout(src.retry); if (src.hls) src.hls.destroy(); src.video.pause(); src.video.removeAttribute('src'); src.video.remove(); }
+  for (const src of sources.values()) { if (src.ctl) src.ctl.destroy(); src.video.remove(); }
   sources.clear();
 }
 function setMode(m) {
