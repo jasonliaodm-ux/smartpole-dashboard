@@ -219,9 +219,9 @@ select option{background:#0B1420;color:#E8EEF4}
     <section class="card" style="display:flex;flex-direction:column;gap:14px;padding:20px">
       <h3>即時影像</h3>
       <div class="fld">
-        <label for="fHls">影像來源網址（HLS .m3u8）</label>
+        <label for="fHls">影像來源網址（HLS .m3u8 或 YouTube 直播網址）</label>
         <input type="url" id="fHls" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…/index.m3u8">
-        <span class="err" id="eHls">請輸入 http:// 或 https:// 開頭的網址</span>
+        <span class="err" id="eHls">請輸入 https:// 開頭的 HLS 網址，或 YouTube 影片／直播網址（例如 https://www.youtube.com/live/影片ID）</span>
       </div>
       <div class="fld">
         <label for="fCam">主頁顯示的鏡頭名稱</label>
@@ -274,6 +274,7 @@ select option{background:#0B1420;color:#E8EEF4}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <script src="pano360.js"></script>
+<script src="media.js"></script>
 <script>
 {
 /* ===== 設定：部署時只需改這裡 ===== */
@@ -510,8 +511,22 @@ function applyPano(){
 vid.addEventListener('waiting', () => vstate(true, '緩衝中', ''));
 
 let hls, retry;
+let ytFrame = null;
 function startVideo(){
   clearTimeout(retry);
+  if (ytFrame) { ytFrame.remove(); ytFrame = null; }
+  vid.style.display = '';
+  // YouTube 直播：改用 YouTube 播放器（360 度影片可在 YouTube 播放器內直接拖曳旋轉）
+  if (window.SPMedia && SPMedia.kind(S.hlsUrl) === 'youtube') {
+    if (hls) { hls.destroy(); hls = null; }
+    if (pano) { pano.destroy(); pano = null; }
+    vid.pause(); vid.removeAttribute('src'); vid.style.display = 'none';
+    ytFrame = SPMedia.mountYouTube($('screen'), S.hlsUrl, vid.nextSibling);
+    if (!ytFrame) { vstate(false, '網址無法辨識', '無法辨識這個 YouTube 網址，請改貼影片或直播的網址（例如 youtube.com/live/…）'); return; }
+    vstate(true, '播放中（YouTube）', '');
+    is360 = null; $('v360').textContent = '畫面：YouTube 播放器'; $('v360').hidden = false;
+    return;
+  }
   vstate(false, '連線中', '影像載入中…');
   if (window.Hls && Hls.isSupported()) {
     if (hls) hls.destroy();
@@ -575,7 +590,7 @@ $('setReset').addEventListener('click', () => {
 $('setForm').addEventListener('submit', e => {
   e.preventDefault();
   const url = $('fHls').value.trim();
-  if (!/^https?:\/\/\S+$/i.test(url)) { $('eHls').classList.add('show'); $('fHls').focus(); return; }
+  if (!/^https?:\/\/\S+$/i.test(url) || (window.SPMedia && SPMedia.parseYouTube(url) && SPMedia.parseYouTube(url).bad)) { $('eHls').classList.add('show'); $('fHls').focus(); return; }
   const names = {};
   $('dlist').querySelectorAll('input[type=text]').forEach(i => { const v = i.value.trim(); if (v) names[i.dataset.id] = v; });
   const urlChanged = url !== S.hlsUrl;

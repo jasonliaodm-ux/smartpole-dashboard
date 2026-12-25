@@ -147,7 +147,7 @@ select option{background:#0B1420;color:#E8EEF4}
         <summary class="hint" style="cursor:pointer">手動新增攝影機</summary>
         <div class="row" style="margin-top:8px">
           <input class="inp w" id="xName" placeholder="名稱" aria-label="攝影機名稱">
-          <input class="inp w" id="xUrl" placeholder="https://…/index.m3u8" aria-label="串流網址" style="font-family:var(--mono);font-size:13px">
+          <input class="inp w" id="xUrl" placeholder="HLS（.m3u8）或 YouTube 網址" aria-label="串流網址" style="font-family:var(--mono);font-size:13px">
           <button class="btn sm" type="button" id="xAdd">新增</button>
         </div>
       </details>
@@ -206,6 +206,7 @@ select option{background:#0B1420;color:#E8EEF4}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <script src="pano360.js"></script>
+<script src="media.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -321,7 +322,9 @@ function render() {
       ph.append(el('div', 'big', i + 1));
       ph.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>');
       ph.append(el('div', '', cam ? cam.name : (t.cam ? '攝影機已移除' : '未指定攝影機')));
-      const po = cam && panoFor(t, cam); if (po) ph.append(el('div', '', `${po.detect === 'auto' ? '360° 自動辨識' : '一律 360°'}・${po.mode === 'sphere' ? '球面' : '捲動'}・${po.speed}°/秒`));
+      const isYt = cam && window.SPMedia && SPMedia.kind(cam.url) === 'youtube';
+      if (isYt) ph.append(el('div', '', 'YouTube 播放器'));
+      const po = !isYt && cam && panoFor(t, cam); if (po) ph.append(el('div', '', `${po.detect === 'auto' ? '360° 自動辨識' : '一律 360°'}・${po.mode === 'sphere' ? '球面' : '捲動'}・${po.speed}°/秒`));
       tile.append(ph, el('span', 'no', i + 1));
       tile.addEventListener('click', () => select(i));
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } });
@@ -356,6 +359,13 @@ function startOne(i) {
   clearTimeout(p.retry);
   if (p.hls) { p.hls.destroy(); p.hls = null; }
   const v = p.video, url = p.url;
+  if (window.SPMedia && SPMedia.kind(url) === 'youtube') {   // YouTube：改用 YouTube 播放器
+    if (p.yt) return;
+    v.style.display = 'none';
+    p.yt = SPMedia.mountYouTube(p.tile, url, p.msg, { controls: false });
+    p.msg.textContent = p.yt ? '' : '無法辨識的 YouTube 網址'; p.msg.hidden = !!p.yt;
+    return;
+  }
   const fail = t => { p.msg.textContent = t + '，30 秒後重試'; p.msg.hidden = false; clearTimeout(p.retry); p.retry = setTimeout(() => startOne(i), 30000); };
   if (/^rtsp:/i.test(url)) { p.msg.textContent = '瀏覽器無法播放 RTSP，請改用 HLS'; return; }
   if (location.protocol === 'https:' && /^http:/i.test(url)) { p.msg.textContent = 'http 串流會被瀏覽器擋下，請改用 https'; return; }
@@ -370,7 +380,7 @@ function startOne(i) {
 }
 function startAll() { for (const i of players.keys()) startOne(i); }
 function stopAll() {
-  for (const p of players.values()) { clearTimeout(p.retry); if (p.pano) p.pano.destroy(); if (p.hls) p.hls.destroy(); p.video.pause(); p.video.removeAttribute('src'); }
+  for (const p of players.values()) { clearTimeout(p.retry); if (p.yt) p.yt.remove(); if (p.pano) p.pano.destroy(); if (p.hls) p.hls.destroy(); p.video.pause(); p.video.removeAttribute('src'); }
   players.clear();
 }
 function setMode(m) {
@@ -429,7 +439,8 @@ function renderCams() {
 }
 $('xAdd').addEventListener('click', () => {
   const name = $('xName').value.trim(), url = $('xUrl').value.trim();
-  if (!name || !/^https?:\/\//i.test(url)) { toast('請填寫名稱，以及 https:// 開頭的串流網址'); return; }
+  const ytp = window.SPMedia && SPMedia.parseYouTube(url);
+  if (!name || !/^https?:\/\//i.test(url) || (ytp && ytp.bad)) { toast(ytp && ytp.bad ? '無法辨識的 YouTube 網址，請貼影片或直播網址' : '請填寫名稱，以及 https:// 開頭的串流網址或 YouTube 網址'); return; }
   W.extra.push({ id: Date.now().toString(36), name, url, pano: 'auto', speed: 10 }); saveW();
   $('xName').value = ''; $('xUrl').value = ''; render(); showTileForm(); toast(`已新增攝影機「${name}」`);
 });
