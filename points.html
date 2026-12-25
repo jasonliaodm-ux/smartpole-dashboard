@@ -452,6 +452,10 @@ function decodeText(buf) {
   catch (e) { return new TextDecoder('big5').decode(u8); }   // Excel 在繁中 Windows 存的 CSV 多為 Big5
 }
 
+/* 「合計」列：第一個有值的儲存格是合計字樣，且沒有座標。不排除的話，其中的數字會干擾設備欄位的判斷 */
+const TOTAL = /^(合計|總計|小計|總和|總數|加總|total|subtotal|grandtotal|sum)$/;
+const isTotalRow = (r, coordIdx) => TOTAL.test(keyN(r.find(c => norm(c)))) && coordIdx.every(i => !norm(r[i]));
+
 function readTable(wb) {
   const recs = [], multi = wb.SheetNames.length > 1;
   for (const sn of wb.SheetNames) {
@@ -460,8 +464,9 @@ function readTable(wb) {
     let hi = rows.findIndex((r, i) => i < 10 && r.some(c => RX.lat.test(keyN(c)) || RX.coord.test(keyN(c))) && r.some(c => RX.lng.test(keyN(c)) || RX.coord.test(keyN(c))));
     if (hi < 0) hi = 0;
     const head = rows[hi].map(norm);
+    const coordIdx = head.map((h, i) => [RX.lat, RX.lng, RX.coord].some(x => x.test(keyN(h))) ? i : -1).filter(i => i >= 0);
     for (const r of rows.slice(hi + 1)) {
-      if (!r.some(c => norm(c))) continue;
+      if (!r.some(c => norm(c)) || isTotalRow(r, coordIdx)) continue;
       recs.push({ pairs: head.map((h, i) => [h || `欄位${i + 1}`, norm(r[i])]), geo: null, group: multi ? sn : '' });
     }
   }
