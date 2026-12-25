@@ -4,6 +4,8 @@
  *   mode 'scroll'：2D 平面環景捲動，較省資源；WebGL 無法使用時自動改用
  * 自動辨識：detect 'auto'（預設）時，影像寬高比約 2:1 才以 360 度播放，否則維持一般畫面；'force' 一律以 360 度播放。
  * 用法：const pano = Pano360.create(容器, video, { mode, speed, dir, fov, detect, onDetect(is360) });
+ * 共用串流（攝影機牆）：external: true（影片不在容器內，由多格共用）、before: 插在哪個元素之前、
+ *   flat: 'cover'|'contain'（不是 360 度時，以一般畫面畫在畫布上）、yaw: 起始角度、sync: true（各格旋轉對齊同一時鐘）
  *       pano.set({ speed: 20 });  pano.destroy();
  */
 (function () {
@@ -44,15 +46,17 @@
   }
 
   function create(box, video, opts) {
-    const o = Object.assign({ mode: 'sphere', speed: 10, dir: 1, fov: 90, pitch: 0, maxWidth: 1600, detect: 'auto', onDetect: null }, opts || {});
-    let active = null, ready = false;   // active：目前是否以 360 度顯示（null 為尚未判斷）
-    let yaw = 0, pitch = o.pitch, fov = o.fov, raf = 0, last = 0, holdUntil = 0, drag = null, dead = false;
+    const o = Object.assign({ mode: 'sphere', speed: 10, dir: 1, fov: 90, pitch: 0, maxWidth: 1600, detect: 'auto', onDetect: null,
+      external: false, before: null, flat: null, yaw: 0, sync: false }, opts || {});
+    let active = null, ready = false, flatCtx = null, synced = false;   // active：目前是否以 360 度顯示（null 為尚未判斷）
+    let yaw = +o.yaw || 0, pitch = o.pitch, fov = o.fov, raf = 0, last = 0, holdUntil = 0, drag = null, dead = false;
     const cv = document.createElement('canvas');
     cv.className = 'pano360';
     cv.setAttribute('role', 'img');
     cv.setAttribute('aria-label', '360 度環景影像，可拖曳改變視角');
     cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;background:#000';
-    if (video.parentNode === box) box.insertBefore(cv, video.nextSibling); else box.appendChild(cv);   // 疊在影片上、其他浮動資訊之下
+    if (o.before && o.before.parentNode === box) box.insertBefore(cv, o.before);
+    else if (video.parentNode === box) box.insertBefore(cv, video.nextSibling); else box.appendChild(cv);   // 疊在影片上、其他浮動資訊之下
     cv.style.display = 'none';        // 判斷出是 360 度影像前，先顯示原始畫面
     let g = null, ctx = null, isSphere = false;
 
@@ -84,11 +88,12 @@
       if (dead) return;
       raf = requestAnimationFrame(draw);
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
+      if (o.sync && !synced) { yaw = (+o.yaw || 0) + o.speed * o.dir * now / 1000; synced = true; }   // 各格以同一時鐘起算，同速同起始角度即畫面一致
       if (!drag && now > holdUntil && !document.hidden) yaw += (o.speed * o.dir) * dt;
       yaw = ((yaw % 360) + 360) % 360;
       if (video.readyState < 2 || !video.videoWidth) return;
       if (active === null) decide();
-      if (!active) return;
+      if (!active) { if (o.flat && flatCtx) drawFlat(); return; }
       const [w, h] = size();
       if (isSphere) {
         const { gl } = g;
@@ -111,6 +116,17 @@
       }
     }
 
+    function drawFlat() {   // 一般畫面：依 cover／contain 畫到畫布（共用串流時用）
+      const [w, h] = size(), vw = video.videoWidth, vh = video.videoHeight;
+      const k = o.flat === 'contain' ? Math.min(w / vw, h / vh) : Math.max(w / vw, h / vh);
+      const dw = vw * k, dh = vh * k;
+      flatCtx.fillStyle = '#000'; flatCtx.fillRect(0, 0, w, h);
+      flatCtx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    }
+    function releaseGL() {
+      if (isSphere) { liveSphere--; const ext = g && g.gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }
+      isSphere = false; g = null; ctx = null; ready = false;
+    }
     function bind(c) {
       c.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw, pitch }; c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing'; });
       c.addEventListener('pointermove', e => {
@@ -125,12 +141,14 @@
     }
     function decide() {
       if (!video.videoWidth) return;
-      const is = o.detect === 'force' || looks360(video);
+      const is = o.detect !== 'off' && (o.detect === 'force' || looks360(video));
       if (is === active) return;
       active = is;
-      if (is && !ready) { setup(); ready = true; }
-      cvRef.style.display = is ? 'block' : 'none';
-      video.style.opacity = is ? '0' : '';   // 影片仍在播放，只是改由畫布顯示（隱藏 display 會停止解碼）
+      if (is && !ready) { if (flatCtx) { freshCanvas(); flatCtx = null; } setup(); ready = true; }
+      if (!is && o.flat) { if (ready) { releaseGL(); freshCanvas(); } flatCtx = cvRef.getContext('2d'); }
+      cvRef.style.display = is || o.flat ? 'block' : 'none';
+      cvRef.style.cursor = is ? 'grab' : 'default';
+      if (!o.external) video.style.opacity = is ? '0' : '';   // 影片仍在播放，只是改由畫布顯示（隱藏 display 會停止解碼）
       if (o.onDetect) try { o.onDetect(is); } catch (e) {}
     }
     const onResize = () => { if (active !== null) { const was = active; active = null; decide(); if (active === null) active = was; } };
@@ -142,10 +160,12 @@
     return {
       get mode() { return isSphere ? 'sphere' : 'scroll'; },
       get is360() { return !!active; },
+      get yaw() { return yaw; },
       set(n) {
         const modeChanged = n.mode && n.mode !== o.mode;
         Object.assign(o, n);
         if (n.fov != null) fov = n.fov;
+        if (n.yaw != null) synced = false;
         if (n.pitch != null) pitch = n.pitch;
         if (n.detect && active !== null) { active = null; decide(); }
         if (modeChanged && ready) {
@@ -155,6 +175,7 @@
       },
       destroy() {
         dead = true; cancelAnimationFrame(raf); video.removeEventListener('resize', onResize);
+        if (o.external) { if (isSphere) { liveSphere--; const ext = g && g.gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } cvRef.remove(); return; }
         if (isSphere) { liveSphere--; const ext = g && g.gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }
         cvRef.remove(); video.style.opacity = '';
       }

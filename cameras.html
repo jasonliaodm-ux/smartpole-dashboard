@@ -216,9 +216,13 @@ select option{background:#0B1420;color:#E8EEF4}
         </fieldset>
         <fieldset>
           <legend>360 度播放</legend>
+          <div class="hint">同一個攝影機放在多格時，畫面時間完全同步；起始角度相同的格子畫面一致，設成不同角度（例如 0°、90°、180°、270°）即可同時看不同方向。</div>
           <div class="grid2">
             <label class="l" for="pMode">方式</label>
             <select id="pMode"><option value="auto">依攝影機設定（預設自動辨識）</option><option value="sphere">一律 360 度（球面視角）</option><option value="scroll">一律 360 度（環景捲動）</option><option value="off">一般播放</option></select>
+            <label class="l" for="pYaw">起始角度</label>
+            <span class="row"><input class="inp num" id="pYaw" type="number" min="0" max="359" step="15"><span class="hint">°（0～359）</span>
+              <span class="row ed-only" id="pYawQuick"></span></span>
             <label class="l" for="pSpeed">旋轉速度</label>
             <span class="row"><input class="inp num" id="pSpeed" type="number" min="0" max="60" placeholder="預設"><span class="hint">°/秒，留空用攝影機設定，0 為不旋轉</span></span>
           </div>
@@ -275,7 +279,7 @@ const POS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 const POS_NAME = { tl: '左上', tc: '中上', tr: '右上', ml: '左中', mc: '置中', mr: '右中', bl: '左下', bc: '中下', br: '右下' };
 const defTitle = () => ({ show: true, text: '', color: '#FFFFFF', size: 24, font: FONTS[0][0], pos: 'tl', bg: true });
 const defTime = () => ({ show: true, fmt: 'YYYY-MM-DD HH:mm:ss', color: '#FFFFFF', size: 18, font: FONTS[3][0], pos: 'br', bg: true });
-const defPano = () => ({ mode: 'auto', speed: '' });
+const defPano = () => ({ mode: 'auto', speed: '', yaw: 0 });
 const defTile = () => ({ cam: '', title: defTitle(), time: defTime(), pano: defPano() });
 
 /* ===== 設定狀態 ===== */
@@ -303,7 +307,7 @@ function panoFor(t, cam) {
   const detect = tm === 'auto' ? (cm === 'force' ? 'force' : 'auto') : 'force';
   const mode = tm === 'scroll' ? 'scroll' : 'sphere';
   const sp = t.pano && t.pano.speed !== '' && t.pano.speed != null ? +t.pano.speed : (cam ? cam.speed : 10);
-  return { detect, mode, speed: Math.max(0, Math.min(60, sp || 0)), dir: 1, fov: 90 };
+  return { detect, mode, speed: Math.max(0, Math.min(60, sp || 0)), dir: 1, fov: 90, yaw: ((+(t.pano && t.pano.yaw) || 0) % 360 + 360) % 360 };
 }
 
 /* ===== 時間格式 ===== */
@@ -314,7 +318,11 @@ function fmtTime(d, f) {
 
 /* ===== 舞台（版面預覽與播放共用） ===== */
 let mode = 'edit', sel = -1;
-const players = new Map();   // 播放模式：視窗編號 → { hls, video, retry }
+const players = new Map();   // 播放模式：視窗編號 → { url, tile, msg, panoOpt, view, yt }
+const sources = new Map();   // 播放模式：串流網址 → { video, hls, retry, tiles }；同一網址只連線、解碼一次，分送到各格
+const pool = el('div'); pool.setAttribute('aria-hidden', 'true');
+pool.style.cssText = 'position:fixed;left:0;top:0;width:4px;height:4px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1';
+document.body.append(pool);
 function stageSize() {
   if (mode === 'play') return [innerWidth, innerHeight];
   if (W.res === 'auto') return [screen.width || 1920, screen.height || 1080];
@@ -367,17 +375,16 @@ function render() {
       ph.append(el('div', '', cam ? cam.name : (t.cam ? '攝影機已移除' : '未指定攝影機')));
       const isYt = cam && window.SPMedia && SPMedia.kind(cam.url) === 'youtube';
       if (isYt) ph.append(el('div', '', 'YouTube 播放器'));
-      const po = !isYt && cam && panoFor(t, cam); if (po) ph.append(el('div', '', `${po.detect === 'auto' ? '360° 自動辨識' : '一律 360°'}・${po.mode === 'sphere' ? '球面' : '捲動'}・${po.speed}°/秒`));
+      const po = !isYt && cam && panoFor(t, cam); if (po) ph.append(el('div', '', `${po.detect === 'auto' ? '360° 自動辨識' : '一律 360°'}・${po.mode === 'sphere' ? '球面' : '捲動'}・起始 ${po.yaw}°・${po.speed}°/秒`));
       tile.append(ph, el('span', 'no', i + 1));
       tile.addEventListener('click', () => select(i));
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } });
       bindDrop(tile, i);
     } else if (cam) {
-      const v = el('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.crossOrigin = 'anonymous';
       const msg = el('div', 'msg', '影像載入中…');
-      tile.append(v, msg);
+      tile.append(msg);
       if (W.showNo) tile.append(el('span', 'no', i + 1));
-      players.set(i, { video: v, msg, url: cam.url, tile, panoOpt: panoFor(t, cam) });
+      players.set(i, { msg, url: cam.url, tile, panoOpt: panoFor(t, cam) });
     }
     if (cam || mode === 'edit') {
       if (t.title.show) { const o = el('div'); placeOv(o, t.title); o.textContent = t.title.text || (cam ? cam.name : ''); if (o.textContent) tile.append(o); }
@@ -397,34 +404,54 @@ function render() {
 setInterval(() => { const d = new Date(); for (const o of document.querySelectorAll('.ov[data-fmt]')) o.textContent = fmtTime(d, o.dataset.fmt); }, 1000);
 
 /* ===== 播放 ===== */
-function startOne(i) {
-  const p = players.get(i); if (!p) return;
-  clearTimeout(p.retry);
-  if (p.hls) { p.hls.destroy(); p.hls = null; }
-  const v = p.video, url = p.url;
-  if (window.SPMedia && SPMedia.kind(url) === 'youtube') {   // YouTube：改用 YouTube 播放器
-    if (p.yt) return;
-    v.style.display = 'none';
-    p.yt = SPMedia.mountYouTube(p.tile, url, p.msg, { controls: false });
-    p.msg.textContent = p.yt ? '' : '無法辨識的 YouTube 網址'; p.msg.hidden = !!p.yt;
-    return;
+function tileMsg(i, text) { const p = players.get(i); if (!p) return; p.msg.textContent = text; p.msg.hidden = !text; }
+/* 共用串流開始播放後，替每一格建立畫面（360 度或一般畫面），各格用同一支影片，時間完全同步 */
+function attachViews(src) {
+  for (const i of src.tiles) {
+    const p = players.get(i); if (!p || p.view || !window.Pano360) continue;
+    const po = p.panoOpt || { detect: 'off', yaw: 0, speed: 0 };
+    p.view = Pano360.create(p.tile, src.video, { ...po, external: true, before: p.msg, flat: W.fit, sync: true });
+    tileMsg(i, '');
   }
-  const fail = t => { p.msg.textContent = t + '，30 秒後重試'; p.msg.hidden = false; clearTimeout(p.retry); p.retry = setTimeout(() => startOne(i), 30000); };
-  if (/^rtsp:/i.test(url)) { p.msg.textContent = '瀏覽器無法播放 RTSP，請改用 HLS'; return; }
-  if (location.protocol === 'https:' && /^http:/i.test(url)) { p.msg.textContent = 'http 串流會被瀏覽器擋下，請改用 https'; return; }
-  p.msg.textContent = '影像載入中…'; p.msg.hidden = false;
-  v.onplaying = () => { p.msg.hidden = true; if (p.panoOpt && !p.pano && window.Pano360) p.pano = Pano360.create(p.tile, v, p.panoOpt); };
+}
+function startSource(url, src) {
+  clearTimeout(src.retry);
+  if (src.hls) { src.hls.destroy(); src.hls = null; }
+  const v = src.video;
+  const fail = t => { for (const i of src.tiles) tileMsg(i, t + '，30 秒後重試'); clearTimeout(src.retry); src.retry = setTimeout(() => startSource(url, src), 30000); };
+  for (const i of src.tiles) tileMsg(i, '影像載入中…');
+  v.onplaying = () => attachViews(src);
   if (window.Hls && Hls.isSupported() && !/\.(mp4|webm)(\?|$)/i.test(url)) {
-    p.hls = new Hls({ liveSyncDurationCount: 3, lowLatencyMode: true, maxBufferLength: 10 });
-    p.hls.loadSource(url); p.hls.attachMedia(v);
-    p.hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
-    p.hls.on(Hls.Events.ERROR, (_, d) => { if (!d.fatal) return; if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { p.hls.recoverMediaError(); return; } fail('無訊號'); });
+    src.hls = new Hls({ liveSyncDurationCount: 3, lowLatencyMode: true, maxBufferLength: 10 });
+    src.hls.loadSource(url); src.hls.attachMedia(v);
+    src.hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
+    src.hls.on(Hls.Events.ERROR, (_, d) => { if (!d.fatal) return; if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { src.hls.recoverMediaError(); return; } fail('無訊號'); });
   } else { v.src = url; v.onerror = () => fail('無訊號'); v.play().catch(() => {}); }
 }
-function startAll() { for (const i of players.keys()) startOne(i); }
+function startAll() {
+  for (const [i, p] of players) {
+    const url = p.url, k = window.SPMedia ? SPMedia.kind(url) : 'stream';
+    if (k === 'youtube') {   // YouTube 由各格自己的 YouTube 播放器播放（無法共用、也無法對齊時間）
+      p.yt = SPMedia.mountYouTube(p.tile, url, p.msg, { controls: false });
+      tileMsg(i, p.yt ? '' : '無法辨識的 YouTube 網址'); continue;
+    }
+    if (k === 'rtsp') { tileMsg(i, '瀏覽器無法播放 RTSP，請改用 HLS'); continue; }
+    if (k === 'http' && location.protocol === 'https:') { tileMsg(i, 'http 串流會被瀏覽器擋下，請改用 https'); continue; }
+    if (!sources.has(url)) {
+      const v = el('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.crossOrigin = 'anonymous';
+      v.style.cssText = 'width:4px;height:4px';
+      pool.append(v);
+      sources.set(url, { video: v, hls: null, retry: 0, tiles: new Set() });
+    }
+    sources.get(url).tiles.add(i);
+  }
+  for (const [url, src] of sources) startSource(url, src);
+}
 function stopAll() {
-  for (const p of players.values()) { clearTimeout(p.retry); if (p.yt) p.yt.remove(); if (p.pano) p.pano.destroy(); if (p.hls) p.hls.destroy(); p.video.pause(); p.video.removeAttribute('src'); }
+  for (const p of players.values()) { if (p.yt) p.yt.remove(); if (p.view) p.view.destroy(); }
   players.clear();
+  for (const src of sources.values()) { clearTimeout(src.retry); if (src.hls) src.hls.destroy(); src.video.pause(); src.video.removeAttribute('src'); src.video.remove(); }
+  sources.clear();
 }
 function setMode(m) {
   mode = m; sel = m === 'edit' ? sel : -1;
@@ -643,6 +670,9 @@ function showTileForm() {
   };
   $('oFmt').oninput = e => { t.time.fmt = e.target.value || 'HH:mm:ss'; upd(); };
   $('pMode').value = t.pano.mode; $('pMode').onchange = e => { t.pano.mode = e.target.value; upd(); };
+  const setYaw = v => { t.pano.yaw = ((Math.round(+v || 0) % 360) + 360) % 360; $('pYaw').value = t.pano.yaw; upd(); };
+  $('pYaw').value = t.pano.yaw || 0; $('pYaw').onchange = e => setYaw(e.target.value);
+  $('pYawQuick').replaceChildren(...[0, 90, 180, 270].map(a => { const b = el('button', 'btn sm', a + '°'); b.type = 'button'; b.addEventListener('click', () => setYaw(a)); return b; }));
   $('pSpeed').value = t.pano.speed; $('pSpeed').onchange = e => { const v = e.target.value.trim(); t.pano.speed = v === '' ? '' : Math.max(0, Math.min(60, +v || 0)); e.target.value = t.pano.speed; upd(); };
   styleRows($('oTitleStyle'), t.title, upd);
   styleRows($('oTimeStyle'), t.time, upd);
