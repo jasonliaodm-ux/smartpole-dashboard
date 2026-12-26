@@ -247,7 +247,6 @@ select option{background:#0B1420;color:#E8EEF4}
 <div class="playbar" id="playbar">
   <a class="btn sm" href="./">回首頁</a>
   <button class="btn sm" type="button" id="fsBtn">全螢幕</button>
-  <button class="btn sm" type="button" id="backBtn">設定版面</button>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -459,7 +458,6 @@ $('playBtn').addEventListener('click', () => {
   if (!W.tiles.slice(0, n).some(t => t.cam && camOf(t.cam))) { toast('還沒有指定任何攝影機，請先把攝影機拖進視窗，或按「依序填入」'); return; }
   setMode('play');
 });
-$('backBtn').addEventListener('click', () => setMode('edit'));
 $('fsBtn').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => toast('此瀏覽器不支援全螢幕'));
@@ -704,6 +702,6 @@ applyUi();
 if (!(location.hash === '#play' && bootPlay())) { render(); showTileForm(); }
 }
 </script>
-<script src="feedback.js?v=20261226b"></script>
+<script src="feedback.js?v=20261226c"></script>
 </body>
 </html>
