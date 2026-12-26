@@ -52,10 +52,14 @@
   }
   /* ===== 穩定播放 HLS 串流 =====
    * 針對「1 秒分段、清單只保留數秒」的短直播調整：
-   * - 緩衝 3 段、落後超過 6 秒時以最高 1.2 倍速追上，避免掉出直播範圍
+   * - 緩衝 3 段、落後超過 6 段時跳回較新的位置，避免掉出直播範圍
    * - 連線失誤立即重試（間隔逐步拉長），影像解碼錯誤自動修復
    * - 每秒檢查是否卡住：4 秒回報「重新連線中」、6 秒跳回直播最新位置、15 秒整條重建
-   * onState('loading' | 'playing' | 'recovering')
+   * onState('loading' | 'buffering' | 'playing' | 'recovering')
+   *
+   * 播放緩衝（「攝影機牆」設定，存在 sp-wall 的 buffer，單位秒，0＝自動；首頁、點位地圖、攝影機牆共用）：
+   * 直播清單只保留約 7 秒，光調整 hls.js 參數得不到更長的緩衝，所以先停在第一個畫面，
+   * 等下載的影像累積到指定秒數才開始播放；之後中斷時間短於緩衝就不會停頓，代價是畫面比現場慢。
    */
   const HLS_CFG = {
     enableWorker: true, lowLatencyMode: false,
@@ -66,18 +70,32 @@
     fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500, fragLoadingMaxRetryTimeout: 8000,
     nudgeMaxRetry: 10
   };
+  const BUFFER_MAX = 30;
+  function bufferSec() {
+    try { const n = Number((JSON.parse(localStorage.getItem('sp-wall')) || {}).buffer); return n > 0 ? Math.min(BUFFER_MAX, n) : 0; } catch (e) { return 0; }
+  }
+  function hlsCfg(sec) {
+    if (!sec) return HLS_CFG;
+    const c = Object.assign({}, HLS_CFG, { liveSyncDuration: sec, liveMaxLatencyDuration: sec + 12, maxBufferLength: sec + 14, maxMaxBufferLength: sec + 16 });
+    delete c.liveSyncDurationCount; delete c.liveMaxLatencyDurationCount;   // hls.js 不允許兩種寫法並用
+    return c;
+  }
   function playHls(video, url, opts) {
     const o = Object.assign({ onState: () => {} }, opts || {});
     let hls = null, dead = false, netRetry = 0, lastMediaErr = 0, lastT = -1, stuckSince = 0, rebuildT = 0, cur = '';
+    let sec = 0, hold = false, holdMax = 0, grewAt = 0;   // 緩衝秒數、是否正在累積緩衝
+    const ahead = () => { const b = video.buffered, t = video.currentTime; for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.5 && t < b.end(i)) return b.end(i) - t; return 0; };
+    const setHold = on => { hold = on; holdMax = 0; grewAt = Date.now(); video.playbackRate = on ? 0 : 1; };
     const state = s => { if (!dead && s !== cur) { cur = s; try { o.onState(s); } catch (e) {} } };
     const clean = () => { if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } };
     const rebuild = ms => { state('recovering'); clearTimeout(rebuildT); rebuildT = setTimeout(() => { if (!dead) build(); }, ms); };
     function build() {
-      clean(); lastT = -1; stuckSince = 0;
+      clean(); lastT = -1; stuckSince = 0; sec = bufferSec(); setHold(false);
       if (cur !== 'recovering') state('loading');
       const useHlsJs = window.Hls && Hls.isSupported() && !/\.(mp4|webm)(\?|$)/i.test(url);
       if (useHlsJs) {
-        hls = new Hls(HLS_CFG);
+        hls = new Hls(hlsCfg(sec));
+        if (sec) setHold(true);
         hls.loadSource(url); hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
         hls.on(Hls.Events.FRAG_BUFFERED, () => { netRetry = 0; });
@@ -101,21 +119,31 @@
     const wd = setInterval(() => {   // 卡住偵測
       if (dead) return;
       if (video.paused && video.readyState >= 2) video.play().catch(() => {});
+      if (hold) {   // 累積緩衝中：夠了就開始播放；超過 8 秒沒有新影像才當成斷線處理
+        const a = ahead(), now = Date.now();
+        if (a > holdMax + 0.2) { holdMax = a; grewAt = now; }
+        if (a >= sec - 1) setHold(false);
+        else if (now - grewAt < 8000) { video.playbackRate = 0; if (a > 0) state('buffering'); return; }
+        else { setHold(false); if (a < 1) { build(); state('recovering'); return; } }
+      }
       const t = video.currentTime;
       if (t !== lastT) { lastT = t; stuckSince = 0; if (video.readyState >= 3 && t > 0) state('playing'); return; }
       if (!stuckSince) { stuckSince = Date.now(); return; }
+      if (sec && hls && ahead() < 1) { stuckSince = 0; state('buffering'); setHold(true); return; }   // 緩衝用完，重新累積
       const s = (Date.now() - stuckSince) / 1000;
       if (s >= 4) state('recovering');
       if (s >= 6 && s < 7 && hls) { const p = hls.liveSyncPosition; if (p && isFinite(p)) { try { video.currentTime = p; } catch (e) {} } hls.startLoad(); }
       if (s >= 15) { stuckSince = 0; build(); }
     }, 1000);
+    const onStore = e => { if (e.key === 'sp-wall' && !dead && bufferSec() !== sec) build(); };   // 在設定頁改了緩衝，播放中的影像立即套用
+    addEventListener('storage', onStore);
     build();
     return {
       destroy() {
-        dead = true; clearInterval(wd); clearTimeout(rebuildT); video.removeEventListener('error', onErr); clean();
+        dead = true; removeEventListener('storage', onStore); video.playbackRate = 1; clearInterval(wd); clearTimeout(rebuildT); video.removeEventListener('error', onErr); clean();
         try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
       }
     };
   }
-  window.SPMedia = { parseYouTube, kind, embedUrl, mountYouTube, playHls, HLS_CFG };
+  window.SPMedia = { parseYouTube, kind, embedUrl, mountYouTube, playHls, HLS_CFG, bufferSec };
 })();
