@@ -5,8 +5,8 @@
 (function () {
   'use strict';
   const Y = window.SPSync;
-  if (!Y) return;
-  const VERSION = '2026.12.26';   // 網站版本（發佈日期）：改版時更新，反饋會記錄送出當時的版本
+  if (!Y || window.top !== window) return;   // 內嵌在設定頁裡的「點位設定」不重複顯示按鈕
+  const VERSION = '2026.12.26-2';   // 網站版本（發佈日期）：改版時更新，反饋會記錄送出當時的版本
   const PAGES = { points: '點位地圖', cameras: '攝影機牆', feedback: '使用反饋總覽', home: '即時資訊' };
   const PAGE = Object.keys(PAGES).find(k => new RegExp('/' + k + '(\\.html)?$').test(location.pathname)) || 'home';
   const LIMIT = 4000, KEY = 'sp-feedback-draft', TAGS = { 待處理: 'wait', 討論中: 'talk', 已完成: 'done' };
@@ -92,7 +92,9 @@ body.play #fb{display:none}body.play.fb-room{padding-bottom:0}
     box.style.setProperty('--fb-up', '0px');
     const d = openDialog(), b = btn.getBoundingClientRect();
     if (!d || !b.width) return;
-    const hit = [...d.querySelectorAll('button,a')].map(x => x.getBoundingClientRect()).filter(r => r.width && r.right > b.left - 8 && r.left < b.right + 8 && r.bottom > b.top - 8 && r.top < b.bottom + 8);
+    let inner = []; const f = document.querySelector('iframe.full');   // 點位設定的對話視窗在滿版的內嵌頁裡
+    try { if (f) inner = [...f.contentDocument.querySelectorAll('.modal.open button')]; } catch (e) { /* 讀不到就略過 */ }
+    const hit = (f ? inner : [...d.querySelectorAll('button,a')]).map(x => x.getBoundingClientRect()).filter(r => r.width && r.right > b.left - 8 && r.left < b.right + 8 && r.bottom > b.top - 8 && r.top < b.bottom + 8);
     if (hit.length) box.style.setProperty('--fb-up', Math.max(0, b.bottom - Math.min(...hit.map(r => r.top)) + 10) + 'px');
   }
   let placeTimer = 0;
