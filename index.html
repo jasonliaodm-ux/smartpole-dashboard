@@ -76,7 +76,9 @@ select{height:40px;background:var(--bg);color:var(--ink);border:1px solid #2A456
 .tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
 .tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 #ptFrame{display:block;width:100%;height:200px;border:0;background:transparent}
-#ptFrame.full{position:fixed;inset:0;z-index:60;height:100%!important}
+#wallFrame{display:block;width:100%;height:calc(100vh - 200px);min-height:480px;border:0;background:transparent}
+.set-in.wide{max-width:1760px;padding-bottom:16px}
+#ptFrame.full,#wallFrame.full{position:fixed;inset:0;z-index:60;height:100%!important}
 .set h3{margin:0 0 4px;font-size:17px}
 .fld{display:flex;flex-direction:column;gap:6px}
 .fld label{font-size:14px;color:var(--mute)}
@@ -121,6 +123,18 @@ select{height:40px;background:var(--bg);color:var(--ink);border:1px solid #2A456
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;font-size:13px;color:var(--dim);border-top:1px solid var(--line);padding-top:14px}
 @media(max-width:600px){.tabs{flex-wrap:wrap}.tabs button{min-height:44px;padding:0 12px}.wrap{padding:16px 14px}.clock{text-align:left}.drow{grid-template-columns:auto minmax(0,1fr);row-gap:10px}.drow .vals,.drow input[type=text]{grid-column:1/-1}.drow .vals{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:8px}.vals .vl{display:block}.drow .cell{display:flex;flex-direction:column;gap:2px}.dhead{display:flex;flex-wrap:wrap;gap:6px;padding:0}.dhead .rbsp{display:none}.dhead .vals{display:contents}.dhead button{border:1px solid #2A4560;border-radius:999px;padding:4px 10px;min-height:36px;white-space:nowrap}.dhead button.sn-h{text-align:center}.lvl{font-size:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 電腦橫向畫面：整頁配合視窗大小，不必捲動（倍率 --z 由 fitHome() 計算） */
+.fit .wrap{zoom:var(--z);min-height:0;height:calc(100vh / var(--z));max-width:none;padding:20px 28px 16px;gap:16px}
+.fit main{flex:1;min-height:0;flex-wrap:nowrap}
+.fit .video{flex:none;width:var(--vw);min-height:0}
+.fit .screen{flex:1;min-height:0;aspect-ratio:auto}
+.fit .air{flex:1 1 0;min-width:0}
+.fit .air>*{flex:1 0 auto}
+.fit .air>.card{justify-content:space-evenly}
+.fit .m{justify-content:center}
+.fit footer{padding-top:10px}
+.fit.measure .wrap{height:auto}
+.fit.measure .air>*{flex:none}
 /* 下拉選單：統一以右側向下箭頭標示「可展開選擇」（取代各瀏覽器原生樣式，iPhone 上也一致） */
 select{-webkit-appearance:none;-moz-appearance:none;appearance:none;padding-right:40px!important;cursor:pointer;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237FD8E6' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;
@@ -285,15 +299,8 @@ select option{background:#0B1420;color:#E8EEF4}
       <iframe id="ptFrame" title="點位設定"></iframe>
     </section>
 
-    <section class="card" id="pane-wall" data-pane="wall" role="tabpanel" aria-labelledby="tab-wall" style="display:flex;flex-direction:column;gap:12px;padding:20px">
-      <h3>攝影機牆</h3>
-      <span class="hint">設定攝影機牆的版面（例如 3×3、8×4）、每格要放的攝影機、顯示文字與時間樣式，以及 360 度播放方式。首頁右上角的「攝影機牆」按鈕會直接進入播放畫面。</span>
-      <div style="display:flex;flex-wrap:wrap;gap:10px">
-        <a class="btn" href="cameras.html" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7FD8E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>開啟攝影機牆設定
-        </a>
-        <a class="btn" href="cameras.html#play" style="text-decoration:none;display:inline-flex;align-items:center">直接播放</a>
-      </div>
+    <section id="pane-wall" data-pane="wall" role="tabpanel" aria-labelledby="tab-wall">
+      <iframe id="wallFrame" title="攝影機牆設定" allow="fullscreen; autoplay"></iframe>
     </section>
 
     <section class="card" id="pane-acct" data-pane="acct" role="tabpanel" aria-labelledby="tab-acct" style="display:flex;flex-direction:column;gap:12px;padding:20px">
@@ -621,6 +628,8 @@ function showTab(k){
   $('setClose').textContent = $('setFoot').hidden ? '關閉' : '取消';
   if (k === 'sensor' && !$('dlist').querySelector('.drow')) buildDevList();   // 開啟設定時資料還沒讀到
   if (k === 'points' && !$('ptFrame').src) $('ptFrame').src = 'points.html?panel=points';
+  $('setForm').classList.toggle('wide', k === 'wall');   // 攝影機牆設定需要較寬的版面
+  if (k === 'wall' && !$('wallFrame').src) $('wallFrame').src = 'cameras.html?panel=wall';
 }
 $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
 $('setTabs').addEventListener('keydown', e => {
@@ -633,6 +642,41 @@ function closeSet(){
   $('gearBtn').focus();
 }
 $('gearBtn').addEventListener('click', () => openSet());
+/* 首頁配合視窗大小：先量出內容需要的高度，再決定縮放倍率；影像維持 16:9，其餘寬度給空氣品質 */
+const FIT_MIN = 0.7, FIT_MAX = 2, AIR_MIN = 380;
+function fitHome(){
+  const h = document.documentElement, W = innerWidth, H = innerHeight;
+  if (W < 1000 || W <= H) { h.classList.remove('fit'); return; }   // 手機、直式畫面維持由上往下排列
+  h.classList.add('fit', 'measure');
+  const wrap = document.querySelector('.wrap'), main = wrap.querySelector('main'), air = wrap.querySelector('.air');
+  const cs = getComputedStyle(wrap), padX = parseFloat(cs.paddingLeft) * 2, gap = 20;
+  const head = $('screen').previousElementSibling, foot = $('screen').nextElementSibling;
+  let z = 1;
+  const vid = availH => {   // 影像卡片寬度（未縮放的 px）
+    const inner = W / z - padX - gap;
+    const scr = availH - head.offsetHeight - foot.offsetHeight - 24 - 34;   // 卡片內距、間隔與框線
+    return Math.max(320, Math.min(inner - AIR_MIN, scr * 16 / 9 + 34));
+  };
+  for (let i = 0; i < 4; i++) {
+    h.style.setProperty('--z', z); h.style.setProperty('--vw', vid(H / z - (wrap.offsetHeight - main.offsetHeight)) + 'px');
+    let airH = -14; for (const c of air.children) airH += c.offsetHeight + 14;
+    const need = wrap.offsetHeight - main.offsetHeight + airH + 2;
+    z = Math.max(FIT_MIN, Math.min(FIT_MAX, H / need, W / 1240));
+  }
+  // 大螢幕只放大到內容剛好填滿的程度，仍保留影像為主
+  if (z > 1) z = Math.max(1, Math.min(z, W / 1920, H / 900));
+  h.style.setProperty('--z', z); h.style.setProperty('--vw', vid(H / z - (wrap.offsetHeight - main.offsetHeight)) + 'px');
+  h.classList.remove('measure');
+  const over = main.offsetTop + air.scrollHeight > H / z;
+  if (over && z <= FIT_MIN) h.classList.remove('fit');   // 視窗太矮，字會小到看不清楚，改回可捲動的版面
+}
+addEventListener('resize', fitHome); fitHome();
+if (document.fonts) document.fonts.ready.then(fitHome);
+{   // 文字行數改變（例如讀到資料）時重新計算
+  const ids = ['lvl', 'adv', 'mTime', 'tPm', 'tDb', 'pmLab', 'dbLab', 'srcLine'], key = () => ids.map(i => $(i).offsetHeight).join(); let last = key();
+  const ro = new ResizeObserver(() => { const k = key(); if (k !== last) { last = k; requestAnimationFrame(() => { fitHome(); last = key(); }); } });
+  ids.forEach(i => ro.observe($(i)));
+}
 const hashTab = () => { if (/^#set=/.test(location.hash)) openSet(location.hash.slice(5)); };   // 其他頁面可直接連到指定的頁籤
 hashTab(); addEventListener('hashchange', hashTab);
 $('setClose').addEventListener('click', closeSet);
