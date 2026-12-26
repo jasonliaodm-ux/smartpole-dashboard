@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>使用反饋總覽｜新竹智慧桿</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B1420;--card:#111D2B;--line:#1E3247;--ink:#E8EEF4;--mute:#9FB0C0;--accent:#7FD8E6}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Noto Sans TC',system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:20px 24px 12px}
+h1{margin:0;font-size:24px;font-weight:900}
+main{padding:0 24px 24px;display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.bar label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+input,select,textarea{font:15px 'Noto Sans TC',sans-serif;background:var(--bg);color:var(--ink);border:1px solid #2A4560;border-radius:8px;padding:0 10px;min-height:42px;width:100%}
+textarea{padding:8px 10px;min-height:76px;resize:vertical}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 14px;border-radius:10px;border:1px solid #2A4560;background:transparent;color:var(--ink);font:700 14px 'Noto Sans TC',sans-serif;text-decoration:none;cursor:pointer}
+.btn:hover{background:#13283A}.btn.pri{background:var(--accent);border-color:var(--accent);color:#0B1420}.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hint{color:var(--mute);font-size:13px}.ok{color:#86E0A0;font-size:13px}.err{color:#F59090;font-size:13px}
+#list{display:flex;flex-direction:column;gap:12px;list-style:none;margin:0;padding:0}
+.it{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr);gap:14px 24px}
+.it p{margin:0;overflow-wrap:anywhere}.l,.r{display:flex;flex-direction:column;gap:8px}
+.top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.top b{font-size:17px}
+.c{white-space:pre-wrap;font-size:16px}
+.r label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.save{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+details{font-size:13px;color:var(--mute)}summary{cursor:pointer}details p{margin-top:4px}
+@media(max-width:800px){header,main{padding-left:14px;padding-right:14px}.it{grid-template-columns:minmax(0,1fr)}.bar label{flex:1 1 140px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>使用反饋總覽</h1><div class="hint">狀態選了就會儲存；處理說明、判斷理由、版本號要按「儲存」。反饋內容只有本人能在右下角的面板編輯。</div></div>
+  <span class="top"><a class="btn" href="./">回即時資訊</a><a class="btn" href="points.html">點位地圖</a><a class="btn" href="cameras.html">攝影機牆</a></span>
+</header>
+<main>
+  <p id="need" class="hint" hidden>請先到<a href="./" style="color:var(--accent)">首頁</a>的「設定」登入管理員帳號，才能查看反饋。</p>
+  <div id="body" hidden style="display:contents">
+    <div class="bar">
+      <label>狀態<select id="fStatus"></select></label>
+      <label>頁面<select id="fPage"></select></label>
+      <label>反饋人<select id="fUser"></select></label>
+      <label style="flex:1 1 200px;max-width:360px">關鍵字<input type="search" id="fText" placeholder="單號、內容、位置、說明"></label>
+      <button type="button" class="btn" id="reload">重新整理</button>
+    </div>
+    <div class="top"><span class="hint" id="count" role="status"></span><span id="pager" class="top"><button type="button" class="btn" id="prev">上一頁</button><button type="button" class="btn" id="next">下一頁</button></span></div>
+    <ul id="list"></ul>
+  </div>
+</main>
+<script src="sync.js?v=20261226"></script>
+<script src="feedback.js?v=20261226"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id), Y = window.SPSync, F = window.SPFeedback, SIZE = 50, OPEN = ['待處理', '討論中'];
+  let rows = [], statuses = [], at = 0, seq = 0;
+  // 使用者輸入的文字一律用 textContent 顯示
+  const el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s) e.textContent = s; return e; };
+  function options(sel, list) { const v = sel.value; sel.replaceChildren(...list.map(([k, n]) => { const o = el('option', '', n); o.value = k; return o; })); if (list.some(x => x[0] === v)) sel.value = v; }
+  function hit(r) {
+    const s = $('fStatus').value, q = $('fText').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const all = [r.no, r.content, r.pos, r.reply, r.reason, r.title].join('\n').toLowerCase();
+    return (!s || (s === 'open' ? OPEN.includes(r.status) : r.status === s)) && (!$('fPage').value || r.page === $('fPage').value) && (!$('fUser').value || r.name === $('fUser').value) && q.every(w => all.includes(w));
+  }
+  function field(name, input) { const l = el('label', '', name); l.append(input); return l; }
+  function card(r) {
+    const li = el('li', 'it'), L = el('div', 'l'), R = el('div', 'r'), top = el('div', 'top'), tag = el('span', 'fb-tag'), upd = el('p', 'hint'), msg = el('span'); msg.setAttribute('role', 'status');
+    const paint = () => { tag.className = 'fb-tag ' + (F.tags[r.status] || ''); tag.textContent = r.status; upd.textContent = r.updated_at ? '最後更新：' + r.updated_at + '　' + r.updated_by : ''; };
+    const say = (s, err) => { msg.textContent = s; msg.className = err ? 'err' : 'ok'; };
+    top.append(el('b', '', r.no), tag, el('span', 'hint', r.at + '　' + r.name + '　' + r.page_name));
+    const more = el('details'); more.append(el('summary', '', '重現資訊'));
+    for (const [n, v] of [['頁面標題', r.title], ['網址', r.url], ['Selector', r.selector], ['網站版本', r.version], ['畫面', r.screen + '　' + r.theme], ['角色', r.role]]) if (v) more.append(el('p', '', n + '：' + v));
+    L.append(top, el('p', 'hint', '位置：' + r.pos), el('p', 'c', r.content), more);
+    const st = el('select'); options(st, statuses.map(s => [s, s])); st.value = r.status;
+    st.onchange = async () => {
+      st.disabled = true; say('儲存中');
+      try { Object.assign(r, await F.api('PUT', '/' + r.id, { status: st.value })); say('✓ 已儲存'); F.load(); } catch (e) { say('沒有存到：' + e.message, true); }
+      st.value = r.status; st.disabled = false; paint();
+    };
+    const reply = el('textarea'), reason = el('textarea'), ver = el('input'); reply.value = r.reply; reason.value = r.reason; ver.value = r.done_version; ver.maxLength = 60;
+    const b = el('button', 'btn pri', '儲存'); b.type = 'button';
+    b.onclick = async () => {
+      b.disabled = true; say('儲存中');
+      try { Object.assign(r, await F.api('PUT', '/' + r.id, { reply: reply.value, reason: reason.value, done_version: ver.value })); say('✓ 已儲存'); F.load(); } catch (e) { say('沒有存到：' + e.message, true); }
+      b.disabled = false; paint();
+    };
+    const s = el('div', 'save'); s.append(b, msg);
+    R.append(field('狀態', st), field('處理說明（反饋人看得到）', reply), field('判斷理由（只在總覽顯示）', reason), field('完成版本號', ver), s, upd);
+    paint(); li.append(L, R); return li;
+  }
+  function draw() {
+    const list = rows.filter(hit); at = Math.min(at, Math.max(0, Math.ceil(list.length / SIZE) - 1));
+    $('count').textContent = '共 ' + list.length + ' 筆' + (list.length < rows.length ? '（篩選自 ' + rows.length + ' 筆）' : '') + (list.length > SIZE ? '　第 ' + (at + 1) + '／' + Math.ceil(list.length / SIZE) + ' 頁' : '');
+    $('pager').hidden = list.length <= SIZE; $('prev').disabled = !at; $('next').disabled = (at + 1) * SIZE >= list.length;
+    $('list').replaceChildren(...list.slice(at * SIZE, (at + 1) * SIZE).map(card));
+    if (!list.length) $('list').append(el('li', 'hint', rows.length ? '沒有符合條件的反饋。' : '還沒有反饋。'));
+  }
+  async function load() {
+    const n = ++seq; $('reload').disabled = true;
+    try {
+      const d = await F.api('GET', '?all=1');
+      if (n !== seq) return;
+      rows = d.rows; statuses = d.statuses;
+      options($('fStatus'), [['', '全部'], ['open', '還沒處理完'], ...statuses.map(s => [s, s])]);
+      options($('fPage'), [['', '全部'], ...Object.entries(d.pages)]);
+      options($('fUser'), [['', '全部'], ...[...new Set(rows.map(r => r.name))].map(s => [s, s])]);
+      draw();
+    } catch (e) { if (n === seq) { $('count').textContent = '讀不到反饋：' + e.message; $('list').replaceChildren(); } }
+    $('reload').disabled = false;
+  }
+  for (const id of ['fStatus', 'fPage', 'fUser']) $(id).onchange = () => { at = 0; draw(); };
+  $('fText').oninput = () => { at = 0; draw(); };
+  $('prev').onclick = () => { at--; draw(); scrollTo(0, 0); }; $('next').onclick = () => { at++; draw(); scrollTo(0, 0); };
+  $('reload').onclick = load; addEventListener('sp-feedback', load);
+  let on = null;
+  function auth() {
+    if (Y.loggedIn === on) return;
+    on = Y.loggedIn; $('need').hidden = on; $('body').hidden = !on;
+    if (on) load(); else { seq++; rows = []; $('list').replaceChildren(); }
+  }
+  Y.onChange(auth); auth();
+})();
+</script>
+</body>
+</html>

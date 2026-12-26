@@ -1,0 +1,4 @@
+.env
+.env.*
+.feedback_seen.json
+__pycache__/
