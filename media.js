@@ -76,9 +76,51 @@
   }
   function hlsCfg(sec) {
     if (!sec) return HLS_CFG;
-    const c = Object.assign({}, HLS_CFG, { liveSyncDuration: sec, liveMaxLatencyDuration: sec + 12, maxBufferLength: sec + 14, maxMaxBufferLength: sec + 16 });
+    // 從最新位置前 4 秒開始下載（太靠近清單開頭的片段很快就過期），再由 playHls 累積到指定秒數
+    const c = Object.assign({}, HLS_CFG, { liveSyncDuration: 4, liveMaxLatencyDuration: sec + 60, maxBufferLength: sec + 30, maxMaxBufferLength: sec + 40 });   // 下載落後時先播完已緩衝的影像，不急著跳到最新位置
     delete c.liveSyncDurationCount; delete c.liveMaxLatencyDurationCount;   // hls.js 不允許兩種寫法並用
     return c;
+  }
+  /* 有設定緩衝時，清單上的新片段最多 4 個同時下載（hls.js 一次只下載一個，單一連線速度低於影像流量時會一直落後） */
+  function preloader() {
+    const jobs = new Map(), seen = new Set(); let running = 0, dead = false; const queue = [];
+    const next = () => {
+      while (!dead && running < 4 && queue.length) {
+        const j = queue.shift(); running++;
+        const t = setTimeout(() => j.ctl.abort(), 15000);
+        fetch(j.url, { signal: j.ctl.signal }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+          .then(j.ok, j.fail).finally(() => { clearTimeout(t); running--; next(); });
+      }
+    };
+    const add = urls => {
+      for (const url of urls) {
+        if (seen.has(url)) continue;
+        seen.add(url);
+        const j = { url, ctl: new AbortController() };
+        j.done = new Promise((ok, fail) => { j.ok = ok; j.fail = fail; }); j.done.catch(() => {});
+        jobs.set(url, j); queue.push(j);
+      }
+      for (const k of jobs.keys()) { if (jobs.size <= 60) break; jobs.delete(k); }   // 只留最近的片段
+      for (const k of seen) { if (seen.size <= 200) break; seen.delete(k); }
+      next();
+    };
+    class Loader extends Hls.DefaultConfig.loader {
+      load(context, config, cb) {
+        if (!context.rangeEnd) add([context.url]);
+        const j = context.rangeEnd ? null : jobs.get(context.url);
+        if (!j) { super.load(context, config, cb); return; }
+        const t0 = performance.now();
+        j.done.then(data => {
+          jobs.delete(context.url); if (this.gone) return;
+          const st = this.stats, now = performance.now();
+          st.loading.start = t0; st.loading.first = st.loading.end = Math.max(now, t0 + 1); st.loaded = st.total = data.byteLength;
+          cb.onSuccess({ url: context.url, data, code: 200 }, st, context, null);
+        }, () => { jobs.delete(context.url); if (!this.gone) super.load(context, config, cb); });
+      }
+      abort() { this.gone = true; super.abort(); }
+      destroy() { this.gone = true; super.destroy(); }
+    }
+    return { Loader, add, stop() { dead = true; for (const j of jobs.values()) j.ctl.abort(); jobs.clear(); queue.length = 0; } };
   }
   function playHls(video, url, opts) {
     const o = Object.assign({ onState: () => {} }, opts || {});
@@ -87,15 +129,19 @@
     const ahead = () => { const b = video.buffered, t = video.currentTime; for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.5 && t < b.end(i)) return b.end(i) - t; return 0; };
     const setHold = on => { hold = on; holdMax = 0; grewAt = Date.now(); video.playbackRate = on ? 0 : 1; };
     const state = s => { if (!dead && s !== cur) { cur = s; try { o.onState(s); } catch (e) {} } };
-    const clean = () => { if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } };
+    let pre = null;
+    const clean = () => { if (pre) { pre.stop(); pre = null; } if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } };
     const rebuild = ms => { state('recovering'); clearTimeout(rebuildT); rebuildT = setTimeout(() => { if (!dead) build(); }, ms); };
     function build() {
       clean(); lastT = -1; stuckSince = 0; sec = bufferSec(); setHold(false);
       if (cur !== 'recovering') state('loading');
       const useHlsJs = window.Hls && Hls.isSupported() && !/\.(mp4|webm)(\?|$)/i.test(url);
       if (useHlsJs) {
-        hls = new Hls(hlsCfg(sec));
-        if (sec) setHold(true);
+        if (sec) {
+          pre = preloader(); const p = pre; setHold(true);
+          hls = new Hls(Object.assign(hlsCfg(sec), { fLoader: p.Loader }));
+          hls.on(Hls.Events.LEVEL_LOADED, (_, d) => { if (d.details.live) p.add(d.details.fragments.map(f => f.url)); });
+        } else hls = new Hls(HLS_CFG);
         hls.loadSource(url); hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
         hls.on(Hls.Events.FRAG_BUFFERED, () => { netRetry = 0; });
@@ -120,7 +166,8 @@
       if (dead) return;
       if (video.paused && video.readyState >= 2) video.play().catch(() => {});
       if (hold) {   // 累積緩衝中：夠了就開始播放；超過 8 秒沒有新影像才當成斷線處理
-        const a = ahead(), now = Date.now();
+        const now = Date.now(), b = video.buffered; let a = ahead();
+        if (b.length > 1 && b.end(b.length - 1) - b.start(b.length - 1) > a) { video.currentTime = b.start(b.length - 1) + 0.05; a = ahead(); }   // 中間缺片段：從後面連續的影像開始累積
         if (a > holdMax + 0.2) { holdMax = a; grewAt = now; }
         if (a >= sec - 1) setHold(false);
         else if (now - grewAt < 8000) { video.playbackRate = 0; if (a > 0) state('buffering'); return; }
