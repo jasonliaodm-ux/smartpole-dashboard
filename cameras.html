@@ -6,6 +6,7 @@
 <title>智慧桿攝影機牆</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script>if (/[?&]panel=wall\b/.test(location.search)) document.documentElement.classList.add('embed');</script>
 <style>
 /* 攝影機牆：設定模式（左側設定＋等比預覽）／播放模式（實際播放所有畫面） */
 :root{--bg:#0B1420;--card:#111D2B;--line:#1E3247;--ink:#E8EEF4;--mute:#9FB0C0;--dim:#7F93A6;--accent:#7FD8E6;--mono:'JetBrains Mono',ui-monospace,monospace}
@@ -121,6 +122,12 @@ select::-ms-expand{display:none}
 select:hover{border-color:#3A6080!important}
 select:disabled{opacity:.5;cursor:not-allowed}
 select option{background:#0B1420;color:#E8EEF4}
+/* 內嵌在首頁「設定 › 攝影機牆」 */
+.embed body{background:transparent}
+.embed .brand,.embed .hbtns>a{display:none}
+.embed header{padding:0 0 12px;justify-content:flex-end}
+.embed .wrap{padding:0}
+@media(max-width:900px){.embed body:not(.play){height:auto;min-height:0}}
 </style>
 </head>
 <body>
@@ -130,7 +137,7 @@ select option{background:#0B1420;color:#E8EEF4}
     <div><h1>智慧桿攝影機牆</h1><div class="sub">同時顯示多支攝影機畫面</div></div>
   </div>
   <div class="hbtns">
-    <a class="btn" href="./">回即時資訊</a>
+    <a class="btn" href="./">回首頁</a>
     <a class="btn" href="points.html">點位地圖</a>
     <div class="seg" role="group" aria-label="頁面模式">
       <button type="button" id="uiView" aria-pressed="true">
@@ -245,9 +252,8 @@ select option{background:#0B1420;color:#E8EEF4}
 </div>
 
 <div class="playbar" id="playbar">
-  <a class="btn sm" href="./">回首頁</a>
+  <a class="btn sm" href="./" target="_top">回首頁</a>
   <button class="btn sm" type="button" id="fsBtn">全螢幕</button>
-  <button class="btn sm" type="button" id="backBtn">設定版面</button>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -258,6 +264,7 @@ select option{background:#0B1420;color:#E8EEF4}
 <script>
 {
 const $ = id => document.getElementById(id);
+let FRAME = null; try { if (document.documentElement.classList.contains('embed')) FRAME = window.frameElement; } catch (e) { /* 不是內嵌在首頁 */ }
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -449,6 +456,7 @@ function stopAll() {
   sources.clear();
 }
 function setMode(m) {
+  if (FRAME) FRAME.classList.toggle('full', m === 'play');   // 內嵌時，播放放大到整個畫面
   mode = m; sel = m === 'edit' ? sel : -1;
   try { history.replaceState(null, '', m === 'play' ? '#play' : location.pathname + location.search); } catch (e) {}
   if (m === 'edit' && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -459,7 +467,6 @@ $('playBtn').addEventListener('click', () => {
   if (!W.tiles.slice(0, n).some(t => t.cam && camOf(t.cam))) { toast('還沒有指定任何攝影機，請先把攝影機拖進視窗，或按「依序填入」'); return; }
   setMode('play');
 });
-$('backBtn').addEventListener('click', () => setMode('edit'));
 $('fsBtn').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => toast('此瀏覽器不支援全螢幕'));
@@ -516,6 +523,10 @@ function saveCam(c, name, url) {
 }
 /* ===== 頁面模式：檢視／編輯 ===== */
 let ui = store.get('sp-wall-ui', 'view') === 'edit' ? 'edit' : 'view';
+if (FRAME) {   // 窄畫面由上往下排列，高度跟著內容，避免捲軸裡又有捲軸
+  const grow = () => { FRAME.style.height = innerWidth <= 900 && mode !== 'play' ? document.querySelector('header').offsetHeight + document.querySelector('.wrap').offsetHeight + 8 + 'px' : ''; };
+  new ResizeObserver(grow).observe(document.querySelector('.wrap')); addEventListener('resize', grow);
+}
 function applyUi() {
   document.body.classList.toggle('viewmode', ui === 'view');
   $('asideFs').disabled = ui === 'view';
@@ -704,6 +715,6 @@ applyUi();
 if (!(location.hash === '#play' && bootPlay())) { render(); showTileForm(); }
 }
 </script>
-<script src="feedback.js?v=20261226b"></script>
+<script src="feedback.js?v=20261226c"></script>
 </body>
 </html>
