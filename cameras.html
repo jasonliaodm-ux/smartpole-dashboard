@@ -192,7 +192,7 @@ select option{background:#0B1420;color:#E8EEF4}
           <button class="btn sm" type="button" id="xAdd">新增</button>
         </div>
       </details>
-      <div class="hint">清單來自點位地圖「攝影機設定」與首頁主鏡頭。</div>
+      <div class="hint">清單來自「設定 › 點位設定」的攝影機設定與首頁主鏡頭。</div>
     </section>
 
     <section class="card" id="tileCard">
@@ -538,7 +538,7 @@ function keepFocus(fn) {
 function renderCams() {
   const n = W.cols * W.rows, used = new Set(W.tiles.slice(0, n).map(t => t.cam));
   const list = cameras(), nodes = [];
-  if (!list.length) nodes.push(el('div', 'empty', '目前沒有攝影機。請到點位地圖的「攝影機設定」填寫串流網址' + (ui === 'edit' ? '，或在下方手動新增。' : '，或切換到編輯模式手動新增。')));
+  if (!list.length) nodes.push(el('div', 'empty', '目前沒有攝影機。請到首頁「設定 › 點位設定」的「攝影機設定」填寫串流網址' + (ui === 'edit' ? '，或在下方手動新增。' : '，或切換到編輯模式手動新增。')));
   for (const c of list) {
     const tag = (window.SPMedia && SPMedia.kind(c.url) === 'youtube' ? 'YouTube・' : c.pano === 'force' ? '360°・' : c.pano === 'off' ? '一般・' : '') + c.src + (used.has(c.key) ? '・已放置' : '');
     if (ui === 'view') {
@@ -704,6 +704,6 @@ applyUi();
 if (!(location.hash === '#play' && bootPlay())) { render(); showTileForm(); }
 }
 </script>
-<script src="feedback.js?v=20261226"></script>
+<script src="feedback.js?v=20261226b"></script>
 </body>
 </html>

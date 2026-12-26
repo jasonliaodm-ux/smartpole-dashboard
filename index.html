@@ -69,6 +69,14 @@ select{height:40px;background:var(--bg);color:var(--ink);border:1px solid #2A456
 .set.open{display:block}
 .set-in{max-width:880px;margin:0 auto;padding:24px 20px 40px;display:flex;flex-direction:column;gap:18px}
 .set-top{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:1}
+.set [hidden]{display:none!important}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
+.tabs button{flex:none;min-height:48px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--mute);font:700 15px 'Noto Sans TC',sans-serif;cursor:pointer}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+#ptFrame{display:block;width:100%;height:200px;border:0;background:transparent}
+#ptFrame.full{position:fixed;inset:0;z-index:60;height:100%!important}
 .set h3{margin:0 0 4px;font-size:17px}
 .fld{display:flex;flex-direction:column;gap:6px}
 .fld label{font-size:14px;color:var(--mute)}
@@ -111,7 +119,7 @@ select{height:40px;background:var(--bg);color:var(--ink);border:1px solid #2A456
 .warn{display:none;font-size:13px;font-weight:700;color:#F2C94C;background:#3A3010;border-radius:999px;padding:3px 10px}
 .warn.show{display:inline-block}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;font-size:13px;color:var(--dim);border-top:1px solid var(--line);padding-top:14px}
-@media(max-width:600px){.wrap{padding:16px 14px}.clock{text-align:left}.drow{grid-template-columns:auto minmax(0,1fr);row-gap:10px}.drow .vals,.drow input[type=text]{grid-column:1/-1}.drow .vals{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:8px}.vals .vl{display:block}.drow .cell{display:flex;flex-direction:column;gap:2px}.dhead{display:flex;flex-wrap:wrap;gap:6px;padding:0}.dhead .rbsp{display:none}.dhead .vals{display:contents}.dhead button{border:1px solid #2A4560;border-radius:999px;padding:4px 10px;min-height:36px;white-space:nowrap}.dhead button.sn-h{text-align:center}.lvl{font-size:24px}}
+@media(max-width:600px){.tabs{flex-wrap:wrap}.tabs button{min-height:44px;padding:0 12px}.wrap{padding:16px 14px}.clock{text-align:left}.drow{grid-template-columns:auto minmax(0,1fr);row-gap:10px}.drow .vals,.drow input[type=text]{grid-column:1/-1}.drow .vals{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:8px}.vals .vl{display:block}.drow .cell{display:flex;flex-direction:column;gap:2px}.dhead{display:flex;flex-wrap:wrap;gap:6px;padding:0}.dhead .rbsp{display:none}.dhead .vals{display:contents}.dhead button{border:1px solid #2A4560;border-radius:999px;padding:4px 10px;min-height:36px;white-space:nowrap}.dhead button.sn-h{text-align:center}.lvl{font-size:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* 下拉選單：統一以右側向下箭頭標示「可展開選擇」（取代各瀏覽器原生樣式，iPhone 上也一致） */
 select{-webkit-appearance:none;-moz-appearance:none;appearance:none;padding-right:40px!important;cursor:pointer;
@@ -138,7 +146,7 @@ select option{background:#0B1420;color:#E8EEF4}
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7FD8E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>攝影機牆
       </a>
       <a class="navbtn" href="points.html">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7FD8E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>點位
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7FD8E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>地圖
       </a>
       <div class="clock" aria-live="off"><b id="clkT">--:--:--</b><span id="clkD"></span></div>
       <button class="gear" id="gearBtn" type="button" aria-label="設定" aria-haspopup="dialog" aria-controls="settings">
@@ -215,23 +223,15 @@ select option{background:#0B1420;color:#E8EEF4}
       <h2 id="setTitle">設定</h2>
       <button class="btn ghost" type="button" id="setClose">取消</button>
     </div>
+    <div class="tabs" id="setTabs" role="tablist" aria-label="設定分類">
+      <button type="button" role="tab" id="tab-video" data-tab="video" aria-controls="pane-video" aria-selected="false" tabindex="-1">即時影像</button>
+      <button type="button" role="tab" id="tab-sensor" data-tab="sensor" aria-controls="pane-sensor" aria-selected="false" tabindex="-1">空品感測器</button>
+      <button type="button" role="tab" id="tab-points" data-tab="points" aria-controls="pane-points" aria-selected="false" tabindex="-1">點位設定</button>
+      <button type="button" role="tab" id="tab-wall" data-tab="wall" aria-controls="pane-wall" aria-selected="false" tabindex="-1">攝影機牆</button>
+      <button type="button" role="tab" id="tab-acct" data-tab="acct" aria-controls="pane-acct" aria-selected="false" tabindex="-1">管理員帳號</button>
+    </div>
 
-    <section class="card" id="acct" style="display:flex;flex-direction:column;gap:12px;padding:20px">
-      <h3>管理員帳號（全站設定）</h3>
-      <span class="hint" id="acctHint">登入管理員後，首頁、點位地圖、攝影機牆的所有設定都會存到雲端，任何電腦或手機打開網站都套用同一份設定。未登入時修改的設定只存在這台裝置。</span>
-      <div id="acctOut" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end">
-        <div class="fld"><label for="aUser">帳號</label><input type="text" id="aUser" autocomplete="username" spellcheck="false" maxlength="60"></div>
-        <div class="fld"><label for="aPass">密碼</label><input type="password" id="aPass" autocomplete="current-password" maxlength="200" style="height:44px;width:100%;background:var(--bg);color:var(--ink);border:1px solid #2A4560;border-radius:8px;padding:0 12px;font:16px 'Noto Sans TC',sans-serif"></div>
-        <button class="btn pri" type="button" id="aLogin">登入</button>
-      </div>
-      <div id="acctIn" hidden style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
-        <span id="aWho" style="font-weight:700"></span>
-        <button class="btn" type="button" id="aLogout">登出</button>
-      </div>
-      <span class="hint" id="aState" aria-live="polite"></span>
-    </section>
-
-    <section class="card" style="display:flex;flex-direction:column;gap:14px;padding:20px">
+    <section class="card" id="pane-video" data-pane="video" role="tabpanel" aria-labelledby="tab-video" style="display:flex;flex-direction:column;gap:14px;padding:20px">
       <h3>即時影像</h3>
       <div class="fld">
         <label for="fHls">影像來源網址（HLS .m3u8 或 YouTube 直播網址）</label>
@@ -272,7 +272,20 @@ select option{background:#0B1420;color:#E8EEF4}
       </fieldset>
     </section>
 
-    <section class="card" style="display:flex;flex-direction:column;gap:12px;padding:20px">
+    <section class="card" id="pane-sensor" data-pane="sensor" role="tabpanel" aria-labelledby="tab-sensor" style="display:flex;flex-direction:column;gap:12px;padding:20px">
+      <h3>空品感測器</h3>
+      <span class="hint">選擇主頁要顯示的空品感測器，並可設定每個感測器的顯示名稱（留空則只顯示編號）。</span>
+      <div class="dhead" id="dhead" role="group" aria-label="點擊欄位名稱排序"><span class="rbsp"></span><button type="button" class="sn-h" data-k="sn">序號<span class="ar">▲</span></button><button type="button" data-k="id">編號<span class="ar">▲</span></button><span class="vals"><button type="button" data-k="pm25">PM2.5 μg/m³<span class="ar">▲</span></button><button type="button" data-k="sound_avg">噪音 dB<span class="ar">▲</span></button><button type="button" data-k="溫度">溫度 °C<span class="ar">▲</span></button><button type="button" data-k="濕度">濕度 %<span class="ar">▲</span></button></span><button type="button" data-k="name">顯示名稱<span class="ar">▲</span></button></div>
+      <div class="dlist" id="dlist" role="radiogroup" aria-label="主頁顯示的空品感測器"></div>
+    </section>
+
+    <section class="card" id="pane-points" data-pane="points" role="tabpanel" aria-labelledby="tab-points" style="display:flex;flex-direction:column;gap:12px;padding:20px">
+      <h3>點位設定</h3>
+      <span class="hint">匯入點位、選擇地圖上要顯示的欄位，以及設定各點位的攝影機。這裡的變更會立即儲存，不必再按「儲存」。</span>
+      <iframe id="ptFrame" title="點位設定"></iframe>
+    </section>
+
+    <section class="card" id="pane-wall" data-pane="wall" role="tabpanel" aria-labelledby="tab-wall" style="display:flex;flex-direction:column;gap:12px;padding:20px">
       <h3>攝影機牆</h3>
       <span class="hint">設定攝影機牆的版面（例如 3×3、8×4）、每格要放的攝影機、顯示文字與時間樣式，以及 360 度播放方式。首頁右上角的「攝影機牆」按鈕會直接進入播放畫面。</span>
       <div style="display:flex;flex-wrap:wrap;gap:10px">
@@ -283,15 +296,23 @@ select option{background:#0B1420;color:#E8EEF4}
       </div>
     </section>
 
-    <section class="card" style="display:flex;flex-direction:column;gap:12px;padding:20px">
-      <h3>周邊感測桿</h3>
-      <span class="hint">選擇主頁要顯示的感測桿，並可設定每支桿的顯示名稱（留空則只顯示編號）。</span>
-      <div class="dhead" id="dhead" role="group" aria-label="點擊欄位名稱排序"><span class="rbsp"></span><button type="button" class="sn-h" data-k="sn">序號<span class="ar">▲</span></button><button type="button" data-k="id">編號<span class="ar">▲</span></button><span class="vals"><button type="button" data-k="pm25">PM2.5 μg/m³<span class="ar">▲</span></button><button type="button" data-k="sound_avg">噪音 dB<span class="ar">▲</span></button><button type="button" data-k="溫度">溫度 °C<span class="ar">▲</span></button><button type="button" data-k="濕度">濕度 %<span class="ar">▲</span></button></span><button type="button" data-k="name">顯示名稱<span class="ar">▲</span></button></div>
-      <div class="dlist" id="dlist" role="radiogroup" aria-label="主頁顯示的感測桿"></div>
+    <section class="card" id="pane-acct" data-pane="acct" role="tabpanel" aria-labelledby="tab-acct" style="display:flex;flex-direction:column;gap:12px;padding:20px">
+      <h3>管理員帳號（全站設定）</h3>
+      <span class="hint" id="acctHint">登入管理員後，首頁、點位地圖、攝影機牆的所有設定都會存到雲端，任何電腦或手機打開網站都套用同一份設定。未登入時修改的設定只存在這台裝置。</span>
+      <div id="acctOut" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end">
+        <div class="fld"><label for="aUser">帳號</label><input type="text" id="aUser" autocomplete="username" spellcheck="false" maxlength="60"></div>
+        <div class="fld"><label for="aPass">密碼</label><input type="password" id="aPass" autocomplete="current-password" maxlength="200" style="height:44px;width:100%;background:var(--bg);color:var(--ink);border:1px solid #2A4560;border-radius:8px;padding:0 12px;font:16px 'Noto Sans TC',sans-serif"></div>
+        <button class="btn pri" type="button" id="aLogin">登入</button>
+      </div>
+      <div id="acctIn" hidden style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+        <span id="aWho" style="font-weight:700"></span>
+        <button class="btn" type="button" id="aLogout">登出</button>
+      </div>
+      <span class="hint" id="aState" aria-live="polite"></span>
     </section>
 
     <span class="hint" id="saveNote"></span>
-    <div class="set-foot">
+    <div class="set-foot" id="setFoot">
       <button class="btn" type="button" id="setReset">還原預設</button>
       <button class="btn pri" type="submit">儲存</button>
     </div>
@@ -403,7 +424,7 @@ function renderMain(){
 let pick = current;
 function buildDevList(){
   const ids = rows.length ? rows.map(r => r.Device) : Object.keys(S.names);
-  if (!ids.length) { const p=document.createElement('span'); p.className='hint'; p.textContent='尚未取得感測桿資料，請稍後再開啟設定。'; $('dlist').replaceChildren(p); return; }
+  if (!ids.length) { const p=document.createElement('span'); p.className='hint'; p.textContent='尚未取得空品感測器資料，請稍後再開啟設定。'; $('dlist').replaceChildren(p); return; }
   $('dlist').replaceChildren(...ids.map((id, i) => {
     const row = document.createElement('div'); row.className = 'drow'; row.dataset.id = id; row.dataset.sn = i + 1;
     const sn = document.createElement('span'); sn.className = 'sn'; sn.textContent = i + 1; sn.setAttribute('aria-label', '序號 ' + (i + 1));
@@ -584,20 +605,42 @@ function fill(src){
   $('fHls').value = src.hlsUrl; $('fCam').value = src.cameraName;
   $('eHls').classList.remove('show');
 }
-function openSet(){
+function openSet(tab){
   fill(S); pick = current; buildDevList();
   $('settings').classList.add('open'); document.body.style.overflow='hidden';
-  $('fHls').focus();
+  showTab(TABS.includes(tab) ? tab : 'video'); $('tab-' + setTab).focus();
 }
+/* 設定頁籤：即時影像、空品感測器按「儲存」才生效；其他頁籤各自儲存 */
+const tabBtns = [...$('setTabs').children], TABS = tabBtns.map(b => b.dataset.tab);
+let setTab = 'video';
+function showTab(k){
+  setTab = k;
+  for (const b of tabBtns) { const on = b.dataset.tab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
+  document.querySelectorAll('#setForm [data-pane]').forEach(p => { p.hidden = p.dataset.pane !== k; });
+  $('setFoot').hidden = $('saveNote').hidden = k !== 'video' && k !== 'sensor';
+  $('setClose').textContent = $('setFoot').hidden ? '關閉' : '取消';
+  if (k === 'sensor' && !$('dlist').querySelector('.drow')) buildDevList();   // 開啟設定時資料還沒讀到
+  if (k === 'points' && !$('ptFrame').src) $('ptFrame').src = 'points.html?panel=points';
+}
+$('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+$('setTabs').addEventListener('keydown', e => {
+  const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return;
+  e.preventDefault(); const l = tabBtns.filter(b => !b.hidden), b = l[(l.indexOf(document.activeElement) + d + l.length) % l.length];
+  showTab(b.dataset.tab); b.focus();
+});
 function closeSet(){
   $('settings').classList.remove('open'); document.body.style.overflow='';
   $('gearBtn').focus();
 }
-$('gearBtn').addEventListener('click', openSet);
+$('gearBtn').addEventListener('click', () => openSet());
+const hashTab = () => { if (/^#set=/.test(location.hash)) openSet(location.hash.slice(5)); };   // 其他頁面可直接連到指定的頁籤
+hashTab(); addEventListener('hashchange', hashTab);
 $('setClose').addEventListener('click', closeSet);
 $('settings').addEventListener('keydown', e => { if (e.key === 'Escape') closeSet(); });
 $('setReset').addEventListener('click', () => {
-  const d = DEFAULTS(); fill(d); pick = CONFIG.DEFAULT_DEVICE;
+  const d = DEFAULTS();   // 只還原目前這個頁籤
+  if (setTab === 'video') { fill(d); return; }
+  pick = CONFIG.DEFAULT_DEVICE;
   $('dlist').querySelectorAll('input[type=text]').forEach(i => { i.value = d.names[i.dataset.id] || ''; });
   $('dlist').querySelectorAll('input[type=radio]').forEach(r => { r.checked = r.value === pick; });
   markPick();
@@ -605,7 +648,7 @@ $('setReset').addEventListener('click', () => {
 $('setForm').addEventListener('submit', e => {
   e.preventDefault();
   const url = $('fHls').value.trim();
-  if (!/^https?:\/\/\S+$/i.test(url) || (window.SPMedia && SPMedia.parseYouTube(url) && SPMedia.parseYouTube(url).bad)) { $('eHls').classList.add('show'); $('fHls').focus(); return; }
+  if (!/^https?:\/\/\S+$/i.test(url) || (window.SPMedia && SPMedia.parseYouTube(url) && SPMedia.parseYouTube(url).bad)) { showTab('video'); $('eHls').classList.add('show'); $('fHls').focus(); return; }
   const names = {};
   $('dlist').querySelectorAll('input[type=text]').forEach(i => { const v = i.value.trim(); if (v) names[i.dataset.id] = v; });
   const urlChanged = url !== S.hlsUrl;
@@ -623,7 +666,7 @@ $('setForm').addEventListener('submit', e => {
 /* 管理員帳號：登入後設定自動同步到雲端 */
 (() => {
   const $ = id => document.getElementById(id), Y = window.SPSync;
-  if (!Y) { $('acct').hidden = true; return; }
+  if (!Y) { $('tab-acct').hidden = true; return; }
   const fmt = t => { if (!t) return ''; const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('zh-TW', { hour12: false }); };
   function paint() {
     const on = Y.loggedIn;
@@ -653,6 +696,6 @@ $('setForm').addEventListener('submit', e => {
   Y.onChange(paint); paint();
 })();
 </script>
-<script src="feedback.js?v=20261226"></script>
+<script src="feedback.js?v=20261226b"></script>
 </body>
 </html>
