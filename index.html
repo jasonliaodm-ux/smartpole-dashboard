@@ -329,7 +329,7 @@ select option{background:#0B1420;color:#E8EEF4}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <script src="sync.js?v=20261226"></script>
 <script src="pano360.js?v=20261225"></script>
-<script src="media.js?v=20261226"></script>
+<script src="media.js?v=20261226b"></script>
 <script>
 {
 /* ===== 設定：部署時只需改這裡 ===== */
@@ -551,7 +551,8 @@ function vstate(live, txt, overlay){
   $('vstate').textContent = '串流狀態：' + txt;
   $('vmsg').hidden = !overlay; if (overlay) $('vmsgTxt').textContent = overlay;
 }
-vid.addEventListener('playing', () => { vstate(true, '播放中', ''); applyPano(); });
+let vst = '';   // 播放程式回報的狀態；累積緩衝時畫面停在第一格，不能顯示成 LIVE
+vid.addEventListener('playing', () => { if (vst !== 'buffering') vstate(true, '播放中', ''); applyPano(); });
 /* 360 度環景播放 */
 let pano = null;
 let is360 = null;
@@ -563,7 +564,7 @@ function applyPano(){
   if (!pano) pano = Pano360.create($('screen'), vid, o);
   else pano.set(o);
 }
-vid.addEventListener('waiting', () => vstate(true, '緩衝中', ''));
+vid.addEventListener('waiting', () => vst === 'playing' && vstate(true, '緩衝中', ''));
 
 let hls, retry;
 let ytFrame = null;
@@ -587,7 +588,9 @@ function startVideo(){
   vstate(false, '連線中', '影像載入中…');
   if (!window.SPMedia || !(window.Hls && Hls.isSupported()) && !vid.canPlayType('application/vnd.apple.mpegurl')) { vstate(false, '不支援', '此瀏覽器不支援 HLS 播放'); return; }
   hls = SPMedia.playHls(vid, S.hlsUrl, { onState: st => {
+    vst = st;
     if (st === 'playing') vstate(true, '播放中', '');
+    else if (st === 'loading') vstate(false, '連線中', '影像載入中…');
     else if (st === 'buffering') { vstate(false, '影像緩衝中', '影像緩衝中…'); $('liveTxt').textContent = '緩衝中'; }
     else if (st === 'recovering') vstate(false, '訊號不穩，自動重新連線中', vid.readyState >= 2 ? '' : '影像暫時無法連線，系統正在自動重新連線');
   } });
@@ -741,6 +744,6 @@ $('setForm').addEventListener('submit', e => {
   Y.onChange(paint); paint();
 })();
 </script>
-<script src="feedback.js?v=20261226e"></script>
+<script src="feedback.js?v=20261226f"></script>
 </body>
 </html>
