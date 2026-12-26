@@ -6,7 +6,7 @@
   'use strict';
   const Y = window.SPSync;
   if (!Y || window.top !== window) return;   // 內嵌在設定頁裡的「點位設定」不重複顯示按鈕
-  const VERSION = '2026.12.26-4';   // 網站版本（發佈日期）：改版時更新，反饋會記錄送出當時的版本
+  const VERSION = '2026.12.26-5';   // 網站版本（發佈日期）：改版時更新，反饋會記錄送出當時的版本
   const PAGES = { points: '點位地圖', cameras: '攝影機牆', feedback: '使用反饋總覽', home: '即時資訊' };
   const PAGE = Object.keys(PAGES).find(k => new RegExp('/' + k + '(\\.html)?$').test(location.pathname)) || 'home';
   const LIMIT = 4000, KEY = 'sp-feedback-draft', TAGS = { 待處理: 'wait', 討論中: 'talk', 已完成: 'done' };
