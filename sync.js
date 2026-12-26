@@ -160,6 +160,7 @@
       tEl.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483000;max-width:min(420px,calc(100vw - 32px));background:#13243A;color:#E8F1F8;border:1px solid #2A4560;border-radius:10px;padding:10px 14px;font:14px/1.5 "Noto Sans TC",sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4);transition:opacity .3s;pointer-events:none';
       document.body.append(tEl);
     }
+    tEl.style.bottom = document.body.classList.contains('fb-room') ? '72px' : '16px';   // 不蓋住「使用反饋」按鈕
     tEl.textContent = text; tEl.style.opacity = '1';
     clearTimeout(tTimer); if (ms !== 0) tTimer = setTimeout(() => { tEl.style.opacity = '0'; }, ms || 2500);
   }
@@ -190,6 +191,7 @@
     login, logout, pull: () => pull(false), flush: () => { clearTimeout(pushTimer); return push(); },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     toast,
+    request: (path, opt) => call(path, { ...opt, auth: true }),   // 以管理員身分呼叫雲端（使用反饋用）
   };
   window.SPSync = api;
 
