@@ -71,7 +71,8 @@ input[type=checkbox]{width:20px;height:20px;accent-color:#7FD8E6;margin:0;flex:n
 .empty{padding:24px 8px;text-align:center;color:var(--mute);font-size:14px;line-height:1.8;white-space:pre-line}
 .mapwrap{flex:1;position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0E1824;min-height:360px}
 #map{position:absolute;inset:0}
-.engine{position:absolute;left:12px;bottom:12px;z-index:500;font-size:12px;background:rgba(11,20,32,.85);color:var(--mute);padding:4px 10px;border-radius:999px;pointer-events:none}
+.engine{position:absolute;left:12px;bottom:30px;z-index:500;font-size:12px;background:rgba(11,20,32,.85);color:var(--mute);padding:4px 10px;border-radius:999px}
+.engine select{height:32px;max-width:min(300px,56vw);margin-left:6px;border:1px solid #2A4560;border-radius:8px;background-color:#13283A;color:var(--ink);font:13px 'Noto Sans TC',sans-serif;padding-left:8px}
 .mapctl{position:absolute;top:10px;right:10px;z-index:600;display:flex;gap:6px}
 .mapbtn{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:8px;border:0;background:#fff;color:#13202E;font:700 13px 'Noto Sans TC',sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer;white-space:nowrap}
 .mapbtn:hover{background:#EEF3F7}
@@ -117,7 +118,7 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
 .tags{display:flex;align-items:center;gap:6px;flex:none}
 .camtag{font-size:12px;font-weight:700;color:#13202E;background:#F2C94C;border-radius:999px;padding:2px 8px}
 .camtag.on{background:#F2994A}
-.legend{position:absolute;left:12px;bottom:44px;z-index:500;background:rgba(255,255,255,.94);color:#13202E;border-radius:10px;padding:8px 12px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:240px;display:flex;flex-direction:column;gap:4px}
+.legend{position:absolute;left:12px;bottom:80px;z-index:500;background:rgba(255,255,255,.94);color:#13202E;border-radius:10px;padding:8px 12px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:240px;display:flex;flex-direction:column;gap:4px}
 .legend[hidden]{display:none}
 .legend b{font-size:12px}
 .legend .li{display:flex;align-items:center;gap:8px}
@@ -159,7 +160,7 @@ table.cols{width:100%;border-collapse:collapse;font-size:14px}
   .mapwrap{min-height:55vh;flex:none;order:1}
   main:fullscreen .mapwrap,main.fsfake .mapwrap{flex:1}
 }
-@media(max-width:600px){header,.tools{padding-left:14px;padding-right:14px}main{padding:0 14px 14px}.banner{margin:0 14px 12px}.mapbtn span{display:none}.legend{bottom:12px;max-width:150px}.player{bottom:auto;top:58px}}
+@media(max-width:600px){header,.tools{padding-left:14px;padding-right:14px}main{padding:0 14px 14px}.banner{margin:0 14px 12px}.mapbtn span{display:none}.legend{max-width:150px}.player{bottom:auto;top:58px}}
 /* 下拉選單：統一以右側向下箭頭標示「可展開選擇」（取代各瀏覽器原生樣式，iPhone 上也一致） */
 select{-webkit-appearance:none;-moz-appearance:none;appearance:none;padding-right:40px!important;cursor:pointer;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237FD8E6' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;
@@ -206,7 +207,7 @@ select option{background:#0B1420;color:#E8EEF4}
 </div>
 
 <div class="banner" id="keyBanner" hidden>
-  <span id="keyMsg">尚未設定 Google 地圖金鑰，目前以 OpenStreetMap 顯示。</span>
+  <span id="keyMsg">尚未設定 Google 地圖金鑰，設定後才能選用 Google 地圖；其他底圖不受影響。</span>
   <label for="keyInp" class="hint" style="color:inherit">Google Maps API 金鑰</label>
   <input class="inp" id="keyInp" type="text" autocomplete="off" spellcheck="false" placeholder="AIza…">
   <button class="btn sm" type="button" id="keyBtn">套用</button>
@@ -262,7 +263,7 @@ select option{background:#0B1420;color:#E8EEF4}
       </div>
       <div class="pbox" id="plBox"><video id="plVid" muted autoplay playsinline controls crossorigin="anonymous"></video><div class="pmsg" id="plMsg" hidden></div></div>
     </div>
-    <div class="engine" id="engine">地圖載入中…</div>
+    <div class="engine" id="engine"><span id="engineTx">地圖載入中…</span><select id="baseSel" aria-label="切換底圖" hidden></select></div>
   </div>
 </main>
 
@@ -283,7 +284,7 @@ select option{background:#0B1420;color:#E8EEF4}
         <div class="sub2" id="cfgZoomRow"><label for="cfgZoom" class="hint">縮放比例</label><input type="range" id="cfgZoom" min="5" max="20" step="1" style="flex:1;min-width:160px;accent-color:#7FD8E6"><output id="cfgZoomV" for="cfgZoom" class="hint" style="min-width:120px;color:var(--ink)"></output></div>
         <div class="sub2"><button class="btn sm" type="button" id="cfgPreview">預覽初始畫面</button><span class="hint">地圖會暫時跳到設定的畫面，確認後可回到設定</span></div>
       </fieldset>
-      <fieldset class="fs"><legend>底圖</legend><div class="opts" id="cfgBase"></div></fieldset>
+      <fieldset class="fs"><legend>底圖（全站預設）</legend><div class="opts" id="cfgBase"></div><div class="hint" id="cfgBaseHint" style="margin-top:8px"></div></fieldset>
       <fieldset class="fs"><legend>顯示物件</legend><div class="opts" id="cfgObj"></div></fieldset>
       <fieldset class="fs"><legend>點位色系</legend>
         <div class="opts" id="cfgMode"></div>
@@ -649,7 +650,7 @@ const BASES = {
     ['dark', '深色（CARTO）', 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', '&copy; OpenStreetMap contributors &copy; CARTO', 20],
     ['sat', '衛星影像（Esri）', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Tiles &copy; Esri', 19]
   ],
-  google: [['roadmap', '道路地圖'], ['satellite', '衛星影像'], ['hybrid', '衛星＋路名'], ['terrain', '地形'], ['gdark', '深色道路']]
+  google: [['roadmap', 'Google 道路地圖'], ['satellite', 'Google 衛星影像'], ['hybrid', 'Google 衛星＋路名'], ['terrain', 'Google 地形'], ['gdark', 'Google 深色道路']]
 };
 const PALETTES = {
   default: ['#1E88E5', '#F2994A', '#2FBF71', '#9B51E0', '#EB5757', '#00ACC1', '#F2C94C', '#8D6E63', '#EC407A', '#7CB342'],
@@ -659,7 +660,8 @@ const PALETTES = {
 };
 const COUNT_COLORS = ['#9AA8B5', '#90CAF9', '#42A5F5', '#1565C0', '#0D2F6E'];   // 0、1-2、3-4、5-6、7 以上
 const COUNT_LABELS = ['無設備', '1–2 項', '3–4 項', '5–6 項', '7 項以上'];
-const CFG_DEFAULT = { base: 'osm', gbase: 'roadmap', obj: { markers: true, labels: true, camBadge: true, legend: true, camOnly: false }, color: { mode: 'single', palette: 'default', single: '#1E88E5' },
+// src：'leaflet' 或 'google'；空白時，有 Google 金鑰就用 Google，沒有就用 OpenStreetMap 等底圖
+const CFG_DEFAULT = { src: '', base: 'osm', gbase: 'roadmap', obj: { markers: true, labels: true, camBadge: true, legend: true, camOnly: false }, color: { mode: 'single', palette: 'default', single: '#1E88E5' },
   view: { mode: 'first', point: '', lat: CONFIG.CENTER.lat, lng: CONFIG.CENTER.lng, zoom: 17 } };
 let cfg = (() => { const c = store.get('sp-mapcfg', {}); return { ...CFG_DEFAULT, ...c, obj: { ...CFG_DEFAULT.obj, ...(c.obj || {}) }, color: { ...CFG_DEFAULT.color, ...(c.color || {}) }, view: { ...CFG_DEFAULT.view, ...(c.view || {}) } }; })();
 let picking = null;   // 在地圖上點選中心點時的回呼
@@ -715,6 +717,7 @@ const ENGINES = {
   google(box) {
     const map = new google.maps.Map(box, { center: CONFIG.CENTER, zoom: CONFIG.ZOOM, zoomControl: true, mapTypeControl: false,
       streetViewControl: false, fullscreenControl: false, gestureHandling: 'greedy' });
+    let baseId = '';
     const info = new google.maps.InfoWindow();
     info.addListener('closeclick', onPopClosed);
     const icon = st => ({ path: google.maps.SymbolPath.CIRCLE, scale: st.radius, fillColor: st.fill, fillOpacity: 1, strokeColor: st.stroke, strokeWeight: st.weight, labelOrigin: new google.maps.Point(0, 3.2) });
@@ -724,7 +727,7 @@ const ENGINES = {
       remove(m) { m.setMap(null); },
       show(m, on) { if (on !== (m.getMap() != null)) m.setMap(on ? map : null); },
       paint(m, st) { m.setIcon(icon(st)); m.setZIndex(st.radius > 10 ? 999 : null); },
-      label(m, text) { m.setLabel(text ? { text, color: cfg.gbase === 'gdark' || cfg.gbase === 'satellite' || cfg.gbase === 'hybrid' ? '#FFFFFF' : '#13202E', fontSize: '12px', fontWeight: '700' } : null); },
+      label(m, text) { m.setLabel(text ? { text, color: ['gdark', 'satellite', 'hybrid'].includes(baseId) ? '#FFFFFF' : '#13202E', fontSize: '12px', fontWeight: '700' } : null); },
       open(m, node) { info.setContent(node); info.open({ anchor: m, map }); },
       close() { info.close(); },
       fit(list) { if (!list.length) return; if (list.length === 1) { map.setCenter(list[0]); map.setZoom(17); return; } const b = new google.maps.LatLngBounds(); list.forEach(p => b.extend(p)); map.fitBounds(b, 40); },
@@ -733,7 +736,7 @@ const ENGINES = {
       setView(lat, lng, zoom) { map.setCenter({ lat, lng }); map.setZoom(zoom); },
       pick(cb) { const h = google.maps.event.addListenerOnce(map, 'click', e => cb({ lat: e.latLng.lat(), lng: e.latLng.lng() })); return () => google.maps.event.removeListener(h); },
       resize() {},
-      setBase(id) { if (id === 'gdark') { map.setMapTypeId('roadmap'); map.setOptions({ styles: GOOGLE_DARK }); } else { map.setOptions({ styles: null }); map.setMapTypeId(id); } }
+      setBase(id) { baseId = id; if (id === 'gdark') { map.setMapTypeId('roadmap'); map.setOptions({ styles: GOOGLE_DARK }); } else { map.setOptions({ styles: null }); map.setMapTypeId(id); } }
     };
   },
   leaflet(box) {
@@ -764,7 +767,6 @@ const ENGINES = {
         const b = BASES.leaflet.find(x => x[0] === id) || BASES.leaflet[0];
         if (tiles) tiles.remove();
         tiles = L.tileLayer(b[2], { maxZoom: b[4], maxNativeZoom: Math.min(b[4], 19), attribution: b[3], subdomains: 'abc' }).addTo(map);
-        this.name = b[1];
       }
     };
   },
@@ -773,7 +775,86 @@ const ENGINES = {
       getView() { return { ...CONFIG.CENTER, zoom: CONFIG.ZOOM }; }, setView() {}, pick() { return () => {}; } };
   }
 };
-const applyBase = () => { engine.setBase(engine.kind === 'google' ? cfg.gbase : cfg.base); $('engine').textContent = '底圖：' + (engine.kind === 'google' ? 'Google ' + ((BASES.google.find(b => b[0] === cfg.gbase) || [])[1] || '') : engine.name); };
+
+/* ===== 底圖切換：OpenStreetMap、國土測繪中心等（Leaflet）與 Google 地圖共用同一份選單 ===== */
+const gKey = () => CONFIG.GOOGLE_MAPS_KEY || store.get('sp-gmaps-key', '');
+const baseList = () => [...BASES.leaflet.map(b => ['leaflet', b[0], b[1]]), ...BASES.google.map(b => ['google', b[0], b[1]])];
+const siteBase = c => { const src = c.src || (gKey() ? 'google' : 'leaflet'); return src + ':' + (src === 'google' ? c.gbase : c.base); };
+let gFailed = false, gLoading = null, baseSeq = 0;
+const boxes = {};   // 兩種地圖各保留一份，切換回來時不重新載入（Google 依載入次數計費）
+
+/* 目前要顯示的底圖：這台裝置自己選的優先，其次是全站預設；Google 無法使用時改用其他底圖 */
+function currentBase() {
+  const ok = v => baseList().some(([s, id]) => s + ':' + id === v) && (!v.startsWith('google:') || (gKey() && !gFailed));
+  const v = [store.get('sp-base-local', ''), siteBase(cfg), 'leaflet:' + cfg.base].find(ok) || 'leaflet:osm';
+  return v.split(':');
+}
+function loadGoogle() {
+  return gLoading = gLoading || new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('timeout')), 12000);
+    window.gm_authFailure = () => googleFailed('Google 地圖金鑰無效或未授權此網域，已改用其他底圖顯示。');
+    window.__gmReady = async () => {
+      try { if (google.maps.importLibrary) await Promise.all([google.maps.importLibrary('maps'), google.maps.importLibrary('marker')]); clearTimeout(t); res(); } catch (e) { rej(e); }
+    };
+    const s = document.createElement('script');
+    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(gKey()) + '&callback=__gmReady&language=zh-TW&region=TW&loading=async';
+    s.async = true; s.onerror = () => rej(new Error('load'));
+    document.head.append(s);
+  });
+}
+function googleFailed(msg) {
+  if (gFailed) return;
+  gFailed = true; $('keyBanner').hidden = false; $('keyMsg').textContent = msg;
+  if (engine) applyBase();
+}
+function useEngine(kind) {
+  if (picking) $('pvBack').click();   // 正在地圖上點選中心點時先取消
+  const view = engine && engine.getView(), reopen = openId;
+  if (engine) {
+    openId = null; engine.close();
+    for (const m of markers.values()) engine.remove(m);
+    markers.clear();
+  }
+  for (const b of Object.values(boxes)) b.box.style.display = 'none';
+  if (!boxes[kind]) {
+    const box = el('div'); box.style.cssText = 'width:100%;height:100%'; $('map').append(box);
+    let eng; try { eng = ENGINES[kind](box); } catch (e) { console.error('[Map]', e); eng = ENGINES.none(); }
+    boxes[kind] = { box, eng };
+  }
+  boxes[kind].box.style.display = ''; engine = boxes[kind].eng; engine.resize();
+  if (view) engine.setView(view.lat, view.lng, Math.round(view.zoom));
+  return reopen;
+}
+async function applyBase() {
+  const seq = ++baseSeq;
+  let [src, id] = currentBase();
+  if (src === 'google') {
+    try { await loadGoogle(); }
+    catch (e) { console.error('[Map] Google', e); googleFailed('Google 地圖載入失敗，已改用其他底圖顯示。'); }
+    if (seq !== baseSeq) return;
+    [src, id] = currentBase();
+  }
+  const kind = src === 'leaflet' && !window.L ? 'none' : src;
+  if (!engine || engine !== (boxes[kind] || {}).eng) {
+    const reopen = useEngine(kind);
+    engine.setBase(id); drawMarkers(false);
+    if (reopen && points.some(p => p.id === reopen)) { openId = reopen; refresh(); }
+  } else engine.setBase(id);
+  renderBaseSel(src + ':' + id);
+}
+function baseOptions() { return baseList().map(([s, id, name]) => ({ value: s + ':' + id, name, off: s === 'google' && (!gKey() || gFailed) })); }
+function renderBaseSel(cur) {
+  const none = engine.kind === 'none', sel = $('baseSel');
+  $('engineTx').textContent = none ? engine.name : '底圖'; sel.hidden = none;
+  sel.replaceChildren(...baseOptions().map(o => { const x = el('option', '', o.name + (o.off ? '（需設定金鑰）' : '')); x.value = o.value; x.disabled = o.off; return x; }));
+  sel.value = cur;
+}
+/* 左下角選單只影響這台裝置；全站預設在「地圖設定」修改 */
+$('baseSel').addEventListener('change', async () => {
+  const v = $('baseSel').value;
+  store.set('sp-base-local', v === siteBase(cfg) ? '' : v);
+  await applyBase(); refresh();
+});
 
 function repaint(id) { const p = (points || []).find(x => x.id === id), m = markers.get(id); if (p && m) engine.paint(m, styleOf(p, openId === id || camId === id)); }
 
@@ -1205,12 +1286,14 @@ function openCfg(draft) {
     $('pvBack').textContent = '回到設定';
   };
   showV();
-  const bases = engine.kind === 'google' ? BASES.google : BASES.leaflet, cur = engine.kind === 'google' ? draft.gbase : draft.base;
-  $('cfgBase').replaceChildren(...bases.map(([id, name]) => {
-    const lb = el('label', 'opt'), r = el('input'); r.type = 'radio'; r.name = 'cfgBase'; r.value = id; r.checked = id === cur;
-    r.addEventListener('change', () => { if (engine.kind === 'google') draft.gbase = id; else draft.base = id; });
-    lb.append(r, el('span', '', name)); return lb;
+  let basePicked = false;
+  $('cfgBase').replaceChildren(...baseOptions().map(o => {
+    const lb = el('label', 'opt'), r = el('input'); r.type = 'radio'; r.name = 'cfgBase'; r.value = o.value; r.checked = o.value === siteBase(draft); r.disabled = o.off;
+    if (o.off) lb.style.opacity = '.5';
+    r.addEventListener('change', () => { basePicked = true; const [src, id] = o.value.split(':'); draft.src = src; if (src === 'google') draft.gbase = id; else draft.base = id; });
+    lb.append(r, el('span', '', o.name)); return lb;
   }));
+  $('cfgBaseHint').textContent = '地圖左下角的選單只切換這台裝置的底圖。' + (gKey() ? '' : 'Google 地圖需先在頁面上方設定金鑰。');
   const OBJ = [['markers', '智慧桿點位'], ['labels', '常駐標籤（需在「顯示欄位」選擇標籤欄位）'], ['camBadge', '攝影機點位標示（金色外框）'], ['legend', '圖例'], ['camOnly', '攝影機模式時，只顯示有攝影機的點位']];
   $('cfgObj').replaceChildren(...OBJ.map(([k, t]) => {
     const lb = el('label', 'opt'), c = el('input'); c.type = 'checkbox'; c.checked = !!draft.obj[k];
@@ -1236,8 +1319,8 @@ function openCfg(draft) {
   $('cfgSingle').value = draft.color.single;
   $('cfgSingle').oninput = e => { draft.color.single = e.target.value; };
   paintPal();
-  $('cfgOk').onclick = () => { cfg = draft; store.set('sp-mapcfg', cfg); applyBase(); closeDlg('cfgDlg'); refresh(); };
-  $('cfgReset').onclick = () => { cfg = JSON.parse(JSON.stringify(CFG_DEFAULT)); store.set('sp-mapcfg', cfg); applyBase(); closeDlg('cfgDlg'); refresh(); toast('已還原預設地圖設定'); };
+  $('cfgOk').onclick = () => { cfg = draft; store.set('sp-mapcfg', cfg); if (basePicked) store.set('sp-base-local', ''); applyBase(); closeDlg('cfgDlg'); refresh(); };
+  $('cfgReset').onclick = () => { cfg = JSON.parse(JSON.stringify(CFG_DEFAULT)); store.set('sp-mapcfg', cfg); store.set('sp-base-local', ''); applyBase(); closeDlg('cfgDlg'); refresh(); toast('已還原預設地圖設定'); };
   openDlg('cfgDlg');
 }
 $('cfgCancel').addEventListener('click', () => closeDlg('cfgDlg'));
@@ -1340,11 +1423,8 @@ $('camFile').addEventListener('change', async e => {
 });
 
 /* ===== 啟動 ===== */
-function start(kind) {
-  try { engine = ENGINES[kind]($('map')); }
-  catch (e) { console.error('[Map]', e); engine = window.L ? ENGINES.leaflet($('map')) : ENGINES.none(); }
-  applyBase();
-  drawMarkers(false);
+async function start() {
+  while (!engine) await applyBase();
   applyView(cfg.view);
   setCamMode(camMode);
 }
@@ -1365,21 +1445,9 @@ async function boot() {
     } catch (e) {}
     if (!points) points = [];
   }
-  const key = CONFIG.GOOGLE_MAPS_KEY || store.get('sp-gmaps-key', '');
-  $('keyInp').value = key && !CONFIG.GOOGLE_MAPS_KEY ? key : '';
-  if (!key) { $('keyBanner').hidden = false; start(window.L ? 'leaflet' : 'none'); return; }
-  let done = false;
-  window.gm_authFailure = () => {
-    $('keyBanner').hidden = false; $('keyMsg').textContent = 'Google 地圖金鑰無效或未授權此網域，已改用 OpenStreetMap 顯示。';
-    if (engine && engine.name === 'Google 地圖') { markers.clear(); $('map').replaceChildren(); start(window.L ? 'leaflet' : 'none'); }
-  };
-  window.__gmReady = () => { if (!done) { done = true; start('google'); } };
-  const s = document.createElement('script');
-  s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&callback=__gmReady&language=zh-TW&region=TW&loading=async';
-  s.async = true;
-  s.onerror = () => { if (!done) { done = true; $('keyBanner').hidden = false; $('keyMsg').textContent = 'Google 地圖載入失敗，已改用 OpenStreetMap 顯示。'; start(window.L ? 'leaflet' : 'none'); } };
-  document.head.append(s);
-  setTimeout(() => { if (!done) s.onerror(); }, 12000);
+  $('keyInp').value = CONFIG.GOOGLE_MAPS_KEY ? '' : gKey();
+  if (!gKey()) $('keyBanner').hidden = false;
+  await start();
 }
 $('keyBtn').addEventListener('click', () => { store.set('sp-gmaps-key', $('keyInp').value.trim()); location.reload(); });
 
