@@ -33,6 +33,7 @@ select,.inp{height:44px;background:var(--bg);color:var(--ink);border:1px solid #
 .hint{font-size:13px;color:var(--dim)}
 .banner{margin:0 24px 12px;padding:10px 14px;border-radius:10px;background:#2E2810;color:#F7DA7A;font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .banner[hidden]{display:none}
+.banner.msgonly>:not(#keyMsg){display:none}
 .banner .inp{height:36px;width:min(300px,100%);font:13px var(--mono)}
 main{flex:1;display:flex;gap:16px;padding:0 24px 20px;min-height:0;background:var(--bg)}
 main:fullscreen{padding:12px}
@@ -293,6 +294,15 @@ select option{background:#0B1420;color:#E8EEF4}
       </fieldset>
     </div>
     <footer><button class="btn" type="button" id="cfgReset">還原預設</button><span class="sp"></span><button class="btn" type="button" id="cfgCancel">取消</button><button class="btn pri" type="button" id="cfgOk">套用</button></footer>
+  </div>
+</div>
+
+<!-- Google 地圖用量提醒 -->
+<div class="modal" id="quotaDlg" role="alertdialog" aria-modal="true" aria-labelledby="quotaTitle" aria-describedby="quotaTx">
+  <div class="dlg" style="width:min(480px,100%)">
+    <header><h2 id="quotaTitle">Google 地圖已暫停使用</h2></header>
+    <div class="body"><p id="quotaTx" style="margin:0 0 12px;line-height:1.8"></p></div>
+    <footer><span class="sp"></span><button class="btn pri" type="button" id="quotaOk">知道了</button></footer>
   </div>
 </div>
 
@@ -780,19 +790,53 @@ const ENGINES = {
 const gKey = () => CONFIG.GOOGLE_MAPS_KEY || store.get('sp-gmaps-key', '');
 const baseList = () => [...BASES.leaflet.map(b => ['leaflet', b[0], b[1]]), ...BASES.google.map(b => ['google', b[0], b[1]])];
 const siteBase = c => { const src = c.src || (gKey() ? 'google' : 'leaflet'); return src + ':' + (src === 'google' ? c.gbase : c.base); };
-let gFailed = false, gLoading = null, baseSeq = 0;
+let gFailed = '', gReserve = null, gLoading = null, baseSeq = 0;
 const boxes = {};   // 兩種地圖各保留一份，切換回來時不重新載入（Google 依載入次數計費）
 
 /* 目前要顯示的底圖：這台裝置自己選的優先，其次是全站預設；Google 無法使用時改用其他底圖 */
 function currentBase() {
   const ok = v => baseList().some(([s, id]) => s + ':' + id === v) && (!v.startsWith('google:') || (gKey() && !gFailed));
-  const v = [store.get('sp-base-local', ''), siteBase(cfg), 'leaflet:' + cfg.base].find(ok) || 'leaflet:osm';
+  const want = store.get('sp-base-local', '') || siteBase(cfg);
+  if (gFailed === 'usage' && want.startsWith('google:')) return ['leaflet', 'osm'];   // 用量控管停用時，一律改用 OpenStreetMap
+  const v = [want, siteBase(cfg), 'leaflet:' + cfg.base].find(ok) || 'leaflet:osm';
   return v.split(':');
 }
+/* Google 地圖用量控管：全站合計由 smartpole-proxy 統計，每次載入前先登記；達上限或無法確認用量時都不載入 */
+const USAGE_API = 'https://smartpole-proxy.jasonliao-dm.workers.dev/api/gmaps';
+async function gUsage(method) {
+  const r = await fetch(USAGE_API, { method, cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  const j = await r.json();
+  if (!r.ok || !j || j.gmaps !== true || typeof j.allowed !== 'boolean') throw new Error((j && j.error) || 'HTTP ' + r.status);
+  return j;
+}
+const nf = n => Number(n).toLocaleString('zh-TW');
+async function reserveGoogle() {
+  let u;
+  try { u = await gUsage('POST'); }
+  catch (e) {
+    console.error('[Map] 用量', e);
+    googleFailed('無法確認 Google 地圖用量，為避免超過免費額度，已改用 OpenStreetMap 顯示。', 'usage'); return false;
+  }
+  if (u.allowed) return true;
+  quotaStop(`本月 Google 地圖全站用量已達上限 ${nf(u.limit)} 次（免費額度 ${nf(u.free)} 次的 90%），已暫停使用並切換為 OpenStreetMap。下個月 1 日下午 4 點後，重新開啟頁面即可恢復。`);
+  return false;
+}
+function quotaStop(text) {
+  if (gFailed) return;
+  googleFailed('Google 地圖用量已達上限，暫停使用，已改用 OpenStreetMap 顯示。', 'usage');
+  $('quotaTx').textContent = text; openDlg('quotaDlg'); $('quotaOk').focus();
+}
+$('quotaOk').addEventListener('click', () => closeDlg('quotaDlg'));
+/* Google Cloud 端的每日配額用完時，Google 只在主控台輸出錯誤，不會通知網頁，所以從訊息判斷 */
+const rawError = console.error;
+console.error = function (...a) {
+  rawError.apply(console, a);
+  if (/OverQuotaMapError/.test(String(a[0]))) quotaStop('Google 地圖今日用量已達 Google Cloud 設定的每日上限，已暫停使用並切換為 OpenStreetMap。每日配額約在台灣時間下午 3～4 點重新計算，之後重新開啟頁面即可恢復。');
+};
 function loadGoogle() {
   return gLoading = gLoading || new Promise((res, rej) => {
     const t = setTimeout(() => rej(new Error('timeout')), 12000);
-    window.gm_authFailure = () => googleFailed('Google 地圖金鑰無效或未授權此網域，已改用其他底圖顯示。');
+    window.gm_authFailure = () => googleFailed('Google 地圖金鑰無效或未授權此網域，已改用其他底圖顯示。', 'key');
     window.__gmReady = async () => {
       try { if (google.maps.importLibrary) await Promise.all([google.maps.importLibrary('maps'), google.maps.importLibrary('marker')]); clearTimeout(t); res(); } catch (e) { rej(e); }
     };
@@ -802,9 +846,9 @@ function loadGoogle() {
     document.head.append(s);
   });
 }
-function googleFailed(msg) {
+function googleFailed(msg, why) {
   if (gFailed) return;
-  gFailed = true; $('keyBanner').hidden = false; $('keyMsg').textContent = msg;
+  gFailed = why; $('keyBanner').hidden = false; $('keyBanner').classList.toggle('msgonly', why === 'usage'); $('keyMsg').textContent = msg;
   if (engine) applyBase();
 }
 function useEngine(kind) {
@@ -829,8 +873,8 @@ async function applyBase() {
   const seq = ++baseSeq;
   let [src, id] = currentBase();
   if (src === 'google') {
-    try { await loadGoogle(); }
-    catch (e) { console.error('[Map] Google', e); googleFailed('Google 地圖載入失敗，已改用其他底圖顯示。'); }
+    try { if (await (gReserve = gReserve || reserveGoogle())) await loadGoogle(); }
+    catch (e) { console.error('[Map] Google', e); googleFailed('Google 地圖載入失敗，已改用其他底圖顯示。', 'load'); }
     if (seq !== baseSeq) return;
     [src, id] = currentBase();
   }
@@ -846,7 +890,7 @@ function baseOptions() { return baseList().map(([s, id, name]) => ({ value: s + 
 function renderBaseSel(cur) {
   const none = engine.kind === 'none', sel = $('baseSel');
   $('engineTx').textContent = none ? engine.name : '底圖'; sel.hidden = none;
-  sel.replaceChildren(...baseOptions().map(o => { const x = el('option', '', o.name + (o.off ? '（需設定金鑰）' : '')); x.value = o.value; x.disabled = o.off; return x; }));
+  sel.replaceChildren(...baseOptions().map(o => { const x = el('option', '', o.name + (o.off ? (gFailed ? '（暫停使用）' : '（需設定金鑰）') : '')); x.value = o.value; x.disabled = o.off; return x; }));
   sel.value = cur;
 }
 /* 左下角選單只影響這台裝置；全站預設在「地圖設定」修改 */
@@ -988,7 +1032,7 @@ function renderList() {
 let lastFocus;
 function openDlg(id) { lastFocus = document.activeElement; $(id).classList.add('open'); const f = $(id).querySelector('select,input,button'); if (f) f.focus(); }
 function closeDlg(id) { $(id).classList.remove('open'); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
-for (const id of ['mapDlg', 'showDlg', 'cfgDlg', 'camDlg']) $(id).addEventListener('keydown', e => { if (e.key === 'Escape') closeDlg(id); });
+for (const id of ['mapDlg', 'showDlg', 'cfgDlg', 'camDlg', 'quotaDlg']) $(id).addEventListener('keydown', e => { if (e.key === 'Escape') closeDlg(id); });
 function labelOptions(sel, keys, cur) {
   sel.replaceChildren(...[['', '不顯示'], ['__name', '點位名稱'], ...keys.map(k => [k, k])].map(([v, t]) => { const o = el('option', '', t); o.value = v; return o; }));
   sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
@@ -1294,6 +1338,7 @@ function openCfg(draft) {
     lb.append(r, el('span', '', o.name)); return lb;
   }));
   $('cfgBaseHint').textContent = '地圖左下角的選單只切換這台裝置的底圖。' + (gKey() ? '' : 'Google 地圖需先在頁面上方設定金鑰。');
+  if (gKey()) gUsage('GET').then(u => { $('cfgBaseHint').textContent += `Google 地圖本月用量 ${nf(u.used)}／${nf(u.limit)} 次，達上限會自動暫停。`; }, () => { $('cfgBaseHint').textContent += '目前無法取得 Google 地圖用量，Google 地圖暫停使用。'; });
   const OBJ = [['markers', '智慧桿點位'], ['labels', '常駐標籤（需在「顯示欄位」選擇標籤欄位）'], ['camBadge', '攝影機點位標示（金色外框）'], ['legend', '圖例'], ['camOnly', '攝影機模式時，只顯示有攝影機的點位']];
   $('cfgObj').replaceChildren(...OBJ.map(([k, t]) => {
     const lb = el('label', 'opt'), c = el('input'); c.type = 'checkbox'; c.checked = !!draft.obj[k];

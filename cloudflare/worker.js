@@ -6,10 +6,15 @@
 //    POST /api/login         管理員登入，回傳登入憑證（30 天有效）
 //    GET  /api/me            檢查登入憑證是否有效
 //    PUT  /api/config        管理員寫入設定（只更新有送來的項目）
+// 3) Google 地圖用量控管（全站合計，達免費額度的 90% 就停用）：
+//    GET  /api/gmaps         查詢本月用量
+//    POST /api/gmaps         載入 Google 地圖前先登記一次；allowed 為 false 時不可載入
 //
 // 需要在 Cloudflare 後台設定：
 //    KV 綁定      SP_KV       （存放設定）
 //    環境變數     ADMIN_USER  管理員帳號（未設定時為 admin）
+//    D1 綁定      SP_DB       （存放 Google 地圖用量；資料表會自動建立）
+//    環境變數     GMAPS_FREE  每月免費載入次數（選填，未設定時為 10000）
 //    密鑰 Secret  ADMIN_PASS  管理員密碼（改密碼後，所有裝置都需重新登入）
 
 const SOURCE = 'https://www.hsinchuiot.org/core/share/realtimelatest/SmartPole';
@@ -86,7 +91,33 @@ async function readConfig(env) {
   return c && typeof c === 'object' ? c : { rev: 0, updatedAt: null, data: {} };
 }
 
+// ---------- Google 地圖用量 ----------
+const GMAPS_PERCENT = 90;
+const gmapsFree = env => { const n = parseInt(env.GMAPS_FREE, 10); return n > 0 ? n : 10000; };
+// Google 的每日配額以美國太平洋時間換日，月份也以同一時區計算
+const gmapsMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
+async function gmaps(request, env, origin) {
+  if (!env.SP_DB) return json({ error: '用量統計尚未設定（缺少 SP_DB 綁定）' }, 503, origin);
+  if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405, origin);
+  if (request.method === 'POST' && !ALLOWED_ORIGINS.includes(origin)) return json({ error: '不允許的來源' }, 403, origin);
+  const month = gmapsMonth(), free = gmapsFree(env), limit = Math.floor(free * GMAPS_PERCENT / 100);
+  try {
+    await env.SP_DB.prepare('CREATE TABLE IF NOT EXISTS gmaps_usage (month TEXT PRIMARY KEY, used INTEGER NOT NULL)').run();
+    let allowed;
+    if (request.method === 'POST') {   // 檢查與加 1 在同一個指令完成，多人同時開啟也不會超過上限
+      const hit = limit > 0 && await env.SP_DB.prepare('INSERT INTO gmaps_usage (month, used) VALUES (?1, 1) ON CONFLICT (month) DO UPDATE SET used = used + 1 WHERE used < ?2 RETURNING used').bind(month, limit).first();
+      allowed = !!hit;
+    }
+    const row = await env.SP_DB.prepare('SELECT used FROM gmaps_usage WHERE month = ?1').bind(month).first();
+    const used = row ? row.used : 0;
+    return json({ gmaps: true, month, used, limit, free, allowed: allowed === undefined ? used < limit : allowed }, 200, origin);
+  } catch (e) {
+    return json({ error: '用量統計暫時無法使用' }, 503, origin);
+  }
+}
+
 async function api(request, env, origin, path) {
+  if (path === '/api/gmaps') return gmaps(request, env, origin);
   if (!env.SP_KV) return json({ error: '雲端儲存尚未設定（缺少 SP_KV 綁定）' }, 503, origin);
 
   if (path === '/api/config' && request.method === 'GET') {
